@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import dealSchema from '../../raw_task/deal.schema.json';
+import contactSchema from '../../raw_task/contact.schema.json';
+import { validateRequest, normalizeForm, parseDraft } from './requestModel';
 
 const dealFields = [
   ['request_id','ID запроса','text',true], ['title','Название заявки','text',true],
@@ -59,17 +62,23 @@ export function RequestView({value}) {
   return <><div className="request-mode" role="group" aria-label="Представление заявки"><button type="button" className={mode==='json'?'chip chosen':'chip'} onClick={()=>setMode('json')}>JSON</button><button type="button" className={mode==='data'?'chip chosen':'chip'} onClick={()=>setMode('data')}>Данные</button></div>{mode==='json'?<pre>{JSON.stringify(value,null,2)}</pre>:<RequestFields value={value} readOnly/>}</>;
 }
 export function CreateRequest({contacts,onSubmit,onClose}) {
-  const [value,setValue]=useState(()=>({request_id:crypto.randomUUID(),title:'Online application',category_id:1,stage_id:'NEW',contacts:[{contact:{phones:[{value_type:'MOBILE',value:''}]},is_primary:true,sort:0}],custom_fields:{}}));
-  const [error,setError]=useState('');
-  function submit(e) {
-    e.preventDefault();
-    if(!value.request_id?.trim()) {setError('Укажите непустой request_id.');return;}
-    if(value.contacts.some(x=>!x.contact.id&&!x.contact.first_name?.trim()&&!x.contact.last_name?.trim()&&!['phones','emails','im'].some(k=>x.contact[k]?.some(c=>c.value.trim())))){setError('Каждому новому контакту нужны имя или способ связи.');return;}
-    const body=structuredClone(value);
-    for (const key of ['birth_certificates','academic_transcripts']) if(typeof body.custom_fields[key]==='string') body.custom_fields[key]=[...new Set(body.custom_fields[key].split(',').map(x=>Number(x.trim())))];
-    body.stage_id='NEW';body.created_at=new Date().toISOString().replace(/\.\d{3}Z$/,'Z');
-    delete body.updated_at;
-    onSubmit(JSON.parse(JSON.stringify(body)));
+  const [value,setValue]=useState(()=>({request_id:crypto.randomUUID(),title:'Online application',category_id:1,stage_id:'NEW',created_at:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),contacts:[{contact:{phones:[{value_type:'MOBILE',value:''}]},is_primary:true,sort:0}],custom_fields:{}}));
+  const [text,setText]=useState(()=>JSON.stringify(value,null,2));
+  const [mode,setMode]=useState('data');
+  const validate=body=>validateRequest(body,dealSchema,contactSchema);
+  const parsed=parseDraft(text,validate);
+  function updateForm(next){
+    const normalized=normalizeForm(next);
+    setValue(normalized);setText(JSON.stringify(normalized,null,2));
   }
-  return <div className="overlay" onClick={onClose}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Добавить заявку" onClick={e=>e.stopPropagation()}><form onSubmit={submit}><div className="panel-title"><div><h2>Добавить заявку</h2><p>Заполните данные. Заявка будет обработана отдельным запуском.</p></div><button autoFocus type="button" className="icon-button" aria-label="Закрыть" onClick={onClose}>×</button></div><div className="detail-content"><p>Стадия NEW и время создания назначаются автоматически при отправке. Время обновления заполняется системой.</p><RequestFields value={value} onChange={setValue} contacts={contacts}/>{error&&<p className="form-error" role="alert">{error}</p>}</div><div className="modal-actions"><button type="button" className="button" onClick={onClose}>Отмена</button><button className="button primary" type="submit">Создать и запустить →</button></div></form></section></div>;
+  function updateJson(next){
+    setText(next);
+    const result=parseDraft(next,validate);
+    if(!result.errors.length)setValue(result.value);
+  }
+  function submit(e){e.preventDefault();if(!parsed.errors.length)onSubmit(parsed.value);}
+  return <div className="overlay" onClick={onClose}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Добавить заявку" onClick={e=>e.stopPropagation()}><form noValidate onSubmit={submit}><div className="panel-title"><div><h2>Добавить заявку</h2><p>Форма и JSON — два представления одной заявки. Отправка создаёт отдельный запуск.</p></div><button autoFocus type="button" className="icon-button" aria-label="Закрыть" onClick={onClose}>×</button></div><div className="detail-content"><div className="request-mode" role="group" aria-label="Способ ввода"><button type="button" className={mode==='data'?'chip chosen':'chip'} onClick={()=>setMode('data')}>Данные</button><button type="button" className={mode==='json'?'chip chosen':'chip'} onClick={()=>setMode('json')}>JSON</button></div>
+      {mode==='json'?<textarea className="json-editor" aria-label="JSON заявки" spellCheck="false" value={text} onChange={e=>updateJson(e.target.value)}/>:<><p>Стадия и время создания заполнены автоматически. Их значения видны в JSON. Время обновления заполняется системой.</p>{parsed.errors.length>0&&parsed.value!==undefined&&JSON.stringify(normalizeForm(value))!==JSON.stringify(parsed.value)?<p>Исправьте JSON для синхронизации формы. Последняя корректная модель не заменяется некорректными данными.</p>:parsed.value===undefined?<p>JSON не разобран. Исправьте его во вкладке JSON.</p>:<RequestFields value={value} onChange={updateForm} contacts={contacts}/>}</>}
+      <div className={parsed.errors.length?'validation-errors':'validation-ok'} role="status" aria-live="polite">{parsed.errors.length?<><strong>Заявка пока не готова к отправке</strong><ul>{parsed.errors.map((error,i)=><li key={i}>{error}</li>)}</ul></>:<span>✓ Формат заявки корректен. Данные и JSON синхронизированы.</span>}</div>
+    </div><div className="modal-actions"><button type="button" className="button" onClick={onClose}>Отмена</button><button disabled={parsed.errors.length>0} className="button primary" type="submit">Создать и запустить →</button></div></form></section></div>;
 }
