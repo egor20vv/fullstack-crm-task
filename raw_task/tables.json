@@ -1,0 +1,107 @@
+{
+  "dialect": "PostgreSQL",
+  "notation": "Суффикс ? допускает NULL. Остальные столбцы NOT NULL.",
+  "tables": {
+    "deals": {
+      "columns": {
+        "id": "bigint",
+        "title": "varchar",
+        "category_id": "integer",
+        "stage_id": "varchar",
+        "source_description": "text?",
+        "opportunity": "numeric(14,2)?",
+        "currency_id": "varchar(3)?",
+        "closed": "boolean",
+        "assigned_by_id": "bigint?",
+        "source_id": "varchar?",
+        "comments": "text?",
+        "custom_fields": "jsonb",
+        "created_at": "timestamptz",
+        "updated_at": "timestamptz"
+      },
+      "primary_key": [
+        "id"
+      ],
+      "defaults": {
+        "closed": false,
+        "custom_fields": {}
+      }
+    },
+    "contacts": {
+      "columns": {
+        "id": "bigint",
+        "first_name": "varchar?",
+        "last_name": "varchar?",
+        "middle_name": "varchar?",
+        "birthdate": "date?",
+        "assigned_by_id": "bigint?",
+        "source_id": "varchar?",
+        "comments": "text?",
+        "custom_fields": "jsonb",
+        "created_at": "timestamptz",
+        "updated_at": "timestamptz"
+      },
+      "primary_key": [
+        "id"
+      ],
+      "defaults": {
+        "custom_fields": {}
+      }
+    },
+    "contact_communications": {
+      "columns": {
+        "id": "bigint",
+        "contact_id": "bigint",
+        "type": "varchar",
+        "value_type": "varchar",
+        "value": "varchar"
+      },
+      "primary_key": [
+        "id"
+      ],
+      "foreign_keys": {
+        "contact_id": "contacts.id"
+      },
+      "types": [
+        "PHONE",
+        "EMAIL",
+        "IM"
+      ]
+    },
+    "deal_contacts": {
+      "columns": {
+        "deal_id": "bigint",
+        "contact_id": "bigint",
+        "is_primary": "boolean",
+        "sort": "integer"
+      },
+      "primary_key": [
+        "deal_id",
+        "contact_id"
+      ],
+      "foreign_keys": {
+        "deal_id": "deals.id",
+        "contact_id": "contacts.id"
+      },
+      "constraints": [
+        "У каждой сделки ровно один основной контакт."
+      ]
+    },
+    "files": {
+      "columns": {
+        "id": "bigint",
+        "name": "varchar",
+        "storage_key": "varchar",
+        "mime_type": "varchar",
+        "size": "bigint",
+        "created_at": "timestamptz"
+      },
+      "primary_key": [
+        "id"
+      ],
+      "unique": [
+        "storage_key"
+      ]
+    }
+  }
+}

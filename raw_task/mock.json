@@ -1,0 +1,1136 @@
+{
+  "initial_state": {
+    "files": [
+      {
+        "id": 501,
+        "name": "contract.pdf",
+        "storage_key": "doc/501.pdf",
+        "size": 50100,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 502,
+        "name": "contract.pdf",
+        "storage_key": "doc/502.pdf",
+        "size": 50200,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 503,
+        "name": "birth.pdf",
+        "storage_key": "doc/503.pdf",
+        "size": 50300,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 504,
+        "name": "translation.pdf",
+        "storage_key": "doc/504.pdf",
+        "size": 50400,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 505,
+        "name": "passport.pdf",
+        "storage_key": "doc/505.pdf",
+        "size": 50500,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 506,
+        "name": "transcript.pdf",
+        "storage_key": "doc/506.pdf",
+        "size": 50600,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 507,
+        "name": "receipt.pdf",
+        "storage_key": "doc/507.pdf",
+        "size": 50700,
+        "mime_type": "application/pdf",
+        "created_at": "2026-03-01T12:00:00Z"
+      }
+    ],
+    "contacts": [
+      {
+        "id": 101,
+        "first_name": "Anna",
+        "last_name": "Smith",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550101"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "anna.smith@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 102,
+        "first_name": "Mark",
+        "last_name": "Smith",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550102"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "mark.smith@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 103,
+        "first_name": "Sara",
+        "last_name": "Lee",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550103"
+          },
+          {
+            "value_type": "WORK",
+            "value": "+12025550199"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "sara.lee@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 104,
+        "first_name": "Leo",
+        "last_name": "Brown",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550104"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "leo.brown@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 105,
+        "first_name": "Jane",
+        "last_name": "Hill",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550105"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "jane.hill@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 106,
+        "first_name": "Ali",
+        "last_name": "Noor",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550106"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "ali.noor@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 107,
+        "first_name": "Ana",
+        "last_name": "Cruz",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550107"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "ana.cruz@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 108,
+        "first_name": "Ben",
+        "last_name": "Hall",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550108"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "ben.hall@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 109,
+        "first_name": "Nina",
+        "last_name": "Bell",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550109"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "nina.bell@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 110,
+        "first_name": "Amir",
+        "last_name": "Ray",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550110"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "amir.ray@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 111,
+        "first_name": "Eva",
+        "last_name": "Wood",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550111"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "eva.wood@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 112,
+        "first_name": "Max",
+        "last_name": "Fox",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550112"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "max.fox@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 113,
+        "first_name": "Kim",
+        "last_name": "West",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550113"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "kim.west@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      },
+      {
+        "id": 114,
+        "first_name": "Ada",
+        "last_name": "Shaw",
+        "phones": [
+          {
+            "value_type": "MOBILE",
+            "value": "+12025550114"
+          }
+        ],
+        "emails": [
+          {
+            "value_type": "HOME",
+            "value": "ada.shaw@example.org"
+          }
+        ],
+        "created_at": "2026-03-01T12:00:00Z"
+      }
+    ],
+    "deals": [
+      {
+        "id": 1001,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 101
+            },
+            "is_primary": true,
+            "sort": 0
+          },
+          {
+            "contact": {
+              "id": 102
+            },
+            "is_primary": false,
+            "sort": 1
+          }
+        ],
+        "custom_fields": {
+          "student_name": "John Smith",
+          "grade": "G5",
+          "signed_agreement": 501,
+          "birth_certificates": [
+            503,
+            504
+          ],
+          "academic_transcripts": [
+            506
+          ]
+        },
+        "opportunity": 1500,
+        "currency_id": "USD",
+        "comments": "Call on Friday"
+      },
+      {
+        "id": 1002,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 103
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Mia Lee"
+        }
+      },
+      {
+        "id": 1003,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": true,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "LOST",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 104
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Oliver Brown"
+        }
+      },
+      {
+        "id": 1004,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 105
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Zoe Hill"
+        }
+      },
+      {
+        "id": 1005,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 3,
+        "stage_id": "PAYMENT_PENDING",
+        "created_at": "2026-03-04T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 105
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Zoe Hill"
+        }
+      },
+      {
+        "id": 1006,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 2,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 106
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Karim Noor"
+        }
+      },
+      {
+        "id": 1007,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 107
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Luis Cruz",
+          "payment_enrollment_id": "REG-30919"
+        }
+      },
+      {
+        "id": 1008,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 4,
+        "stage_id": "DUPLICATE",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 108
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Tom Hall"
+        }
+      },
+      {
+        "id": 1009,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 5,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 108
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Tom Hall"
+        }
+      },
+      {
+        "id": 1010,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 109
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Ella Bell"
+        }
+      },
+      {
+        "id": 1011,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 110
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Sam Ray"
+        }
+      },
+      {
+        "id": 1012,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 111
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Maya Wood"
+        }
+      },
+      {
+        "id": 1013,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 112
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Alex Fox"
+        }
+      },
+      {
+        "id": 1014,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "IN_PROGRESS",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 113
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Emma West"
+        }
+      },
+      {
+        "id": 1015,
+        "assigned_by_id": 15,
+        "source_id": "WEB",
+        "closed": false,
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "CONTACTED",
+        "created_at": "2026-03-02T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 113
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Emma West"
+        }
+      }
+    ]
+  },
+  "requests": [
+    {
+      "scenario": "Первая заявка семьи",
+      "body": {
+        "request_id": "req-01",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "first_name": "Lara",
+              "phones": [
+                {
+                  "value_type": "MOBILE",
+                  "value": "+12025550180"
+                }
+              ]
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Eric Cole"
+        }
+      }
+    },
+    {
+      "scenario": "Другой ребёнок в семье",
+      "body": {
+        "request_id": "req-02",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 101
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Emma Smith"
+        }
+      }
+    },
+    {
+      "scenario": "Телефон дополнительного контакта в другом формате",
+      "body": {
+        "request_id": "req-03",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "phones": [
+                {
+                  "value_type": "MOBILE",
+                  "value": "+1 (202) 555-0102"
+                }
+              ]
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "John Smith"
+        }
+      }
+    },
+    {
+      "scenario": "Второй номер телефона",
+      "body": {
+        "request_id": "req-04",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "phones": [
+                {
+                  "value_type": "MOBILE",
+                  "value": "+1 202 555 0199"
+                }
+              ]
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Mia Lee"
+        }
+      }
+    },
+    {
+      "scenario": "Возврат после проигранной сделки",
+      "body": {
+        "request_id": "req-05",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 104
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Oliver Brown"
+        }
+      }
+    },
+    {
+      "scenario": "Продажа и зачисление",
+      "body": {
+        "request_id": "req-06",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 105
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Zoe Hill"
+        }
+      }
+    },
+    {
+      "scenario": "Заявки в разных регионах",
+      "body": {
+        "request_id": "req-07",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 106
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Karim Noor"
+        }
+      }
+    },
+    {
+      "scenario": "Общий платёж при разных контактах и написании имени",
+      "body": {
+        "request_id": "req-08",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "phones": [
+                {
+                  "value_type": "MOBILE",
+                  "value": "+12025550181"
+                }
+              ]
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Louis Cruz",
+          "payment_enrollment_id": "REG-30919"
+        }
+      }
+    },
+    {
+      "scenario": "Только архив дублей и реактивация",
+      "body": {
+        "request_id": "req-09",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 108
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Tom Hall"
+        }
+      }
+    },
+    {
+      "scenario": "Email в другом регистре",
+      "body": {
+        "request_id": "req-10",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "emails": [
+                {
+                  "value_type": "WORK",
+                  "value": "NINA.BELL@EXAMPLE.ORG"
+                }
+              ]
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Ella Bell"
+        }
+      }
+    },
+    {
+      "scenario": "Имя в названии",
+      "body": {
+        "request_id": "req-11",
+        "title": "Student: Ray Sam",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 110
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": null
+        }
+      }
+    },
+    {
+      "scenario": "Имя в комментарии",
+      "body": {
+        "request_id": "req-12",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 111
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": null
+        },
+        "comments": "Student name: Maya Wood"
+      }
+    },
+    {
+      "scenario": "Опечатка в фамилии",
+      "body": {
+        "request_id": "req-13",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 112
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Alex Foxx"
+        }
+      }
+    },
+    {
+      "scenario": "Две сделки с одинаковой датой создания",
+      "body": {
+        "request_id": "req-14",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 113
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Emma West"
+        }
+      }
+    },
+    {
+      "scenario": "Несколько детей, имя отсутствует",
+      "body": {
+        "request_id": "req-15",
+        "title": "Second child",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 101
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": null,
+          "children_enrolling": 2
+        }
+      }
+    },
+    {
+      "scenario": "Другой основной контакт и разные документы",
+      "body": {
+        "request_id": "req-16",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 102
+            },
+            "is_primary": true,
+            "sort": 0
+          },
+          {
+            "contact": {
+              "id": 101
+            },
+            "is_primary": false,
+            "sort": 1
+          },
+          {
+            "contact": {
+              "id": 114
+            },
+            "is_primary": false,
+            "sort": 2
+          }
+        ],
+        "custom_fields": {
+          "student_name": "John Smith",
+          "grade": "G6",
+          "signed_agreement": 502,
+          "payment_proof": 507,
+          "birth_certificates": [
+            504,
+            505
+          ],
+          "academic_transcripts": []
+        },
+        "assigned_by_id": 24,
+        "opportunity": 2000,
+        "currency_id": "USD",
+        "comments": "Registration paid",
+        "source_id": "ADS"
+      }
+    },
+    {
+      "scenario": "Нулевая сумма и пустой комментарий",
+      "body": {
+        "request_id": "req-17",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "id": 114
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Ethan Shaw"
+        },
+        "opportunity": 0,
+        "currency_id": "USD",
+        "comments": "",
+        "closed": false
+      }
+    },
+    {
+      "scenario": "Повторная доставка первой заявки",
+      "body": {
+        "request_id": "req-01",
+        "title": "Online application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "created_at": "2026-03-10T12:00:00Z",
+        "contacts": [
+          {
+            "contact": {
+              "first_name": "Lara",
+              "phones": [
+                {
+                  "value_type": "MOBILE",
+                  "value": "+12025550180"
+                }
+              ]
+            },
+            "is_primary": true,
+            "sort": 0
+          }
+        ],
+        "custom_fields": {
+          "student_name": "Eric Cole"
+        }
+      }
+    }
+  ]
+}

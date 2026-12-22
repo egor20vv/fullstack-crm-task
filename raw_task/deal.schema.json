@@ -1,0 +1,224 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "deal.schema.json",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category_id": {
+      "enum": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "stage_id": {
+      "enum": [
+        "NEW",
+        "CONTACTED",
+        "IN_PROGRESS",
+        "DEMO_SCHEDULED",
+        "PAYMENT_PENDING",
+        "WON",
+        "LOST",
+        "DUPLICATE"
+      ]
+    },
+    "assigned_by_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "comments": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "updated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "source_description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "opportunity": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "currency_id": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "closed": {
+      "type": "boolean"
+    },
+    "contacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "contact": {
+            "$ref": "contact.schema.json"
+          },
+          "is_primary": {
+            "type": "boolean"
+          },
+          "sort": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "contact",
+          "is_primary"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "custom_fields": {
+      "type": "object",
+      "properties": {
+        "student_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "student_first_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "student_last_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "student_legal_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payment_enrollment_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payment_tuition_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "utm_source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "utm_campaign": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "children_enrolling": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "grade": {
+          "enum": [
+            null,
+            "K",
+            "G1",
+            "G2",
+            "G3",
+            "G4",
+            "G5",
+            "G6",
+            "G7",
+            "G8",
+            "G9",
+            "G10",
+            "G11",
+            "G12"
+          ]
+        },
+        "signed_agreement": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "ID файла"
+        },
+        "payment_proof": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "ID файла"
+        },
+        "birth_certificates": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true,
+          "description": "Список ID файлов"
+        },
+        "academic_transcripts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true,
+          "description": "Список ID файлов"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "title",
+    "category_id",
+    "stage_id",
+    "contacts",
+    "custom_fields",
+    "created_at"
+  ],
+  "additionalProperties": false
+}
