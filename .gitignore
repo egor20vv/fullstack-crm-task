@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.tools/
+.cache/
+*.log
+frontend/test-results/
