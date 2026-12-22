@@ -14,9 +14,9 @@ const nearName = (left, right) => {
   return row[b.length] <= 1;
 };
 const comms = contact => [...(contact.phones || []).map(x => `p:${phone(x.value)}`), ...(contact.emails || []).map(x => `e:${x.value.trim().toLowerCase()}`)];
-export function createState(initial) { return { ...clone(initial), seen: {}, nextId: Math.max(...initial.deals.map(x => x.id)) + 1 }; }
+export function createState(initial) { return { ...clone(initial), deals: initial.deals.map(d=>({...clone(d),version:1})), seen: {}, nextId: Math.max(...initial.deals.map(x => x.id)) + 1 }; }
 function materialize(body, state) {
-  const deal = { ...clone(body), id: state.nextId++ };
+  const deal = { ...clone(body), id: state.nextId++, version:1 };
   delete deal.request_id;
   deal.contacts = body.contacts.map(link => {
     if (link.contact.id) return clone(link);
@@ -41,6 +41,7 @@ export function processRequest(entry, state) {
   const cf = body.custom_fields;
   const student = cf.student_name || (body.title.startsWith('Student: ') ? body.title.slice(9) : body.comments?.startsWith('Student name: ') ? body.comments.slice(14) : '');
   const candidates = state.deals.filter(d => {
+    if(d.merged_into_id) return false;
     const contactMatch = d.contacts.some(x => ids.includes(x.contact.id) || comms(state.contacts.find(c => c.id === x.contact.id)).some(v => incomingValues.includes(v)));
     const paymentMatch = ['payment_enrollment_id', 'payment_tuition_id'].some(k => cf[k] && cf[k] === d.custom_fields[k]);
     return contactMatch || paymentMatch;
@@ -68,6 +69,7 @@ export function processRequest(entry, state) {
       primary.document_refs = [...new Set([...(primary.document_refs || []), ...documents(primary), ...documents(incoming)])];
       for (const link of incoming.contacts) if (!primary.contacts.some(x => x.contact.id === link.contact.id)) primary.contacts.push({ ...clone(link), is_primary: false, sort: primary.contacts.length });
       incoming.merged_into_id = primary.id; incoming.stage_id = 'DUPLICATE';
+      primary.version++; incoming.version++;
       output = finish('merged', 'Совпали ученик и контакт; явных конфликтов класса и суммы нет. Применено предварительное демоправило.');
     }
   } else if (eligible.length && (!student || eligible.some(d => nearName(d.custom_fields.student_name, student))) || candidates.some(d => ['payment_enrollment_id','payment_tuition_id'].some(k => cf[k] && cf[k] === d.custom_fields[k]))) {
