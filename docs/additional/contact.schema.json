@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "Communication": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "PHONE",
+            "EMAIL",
+            "IM"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value_type": {
+          "title": "Value Type",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        }
+      },
+      "required": [
+        "kind",
+        "value_type",
+        "value"
+      ],
+      "title": "Communication",
+      "type": "object"
+    },
+    "DateTime": {
+      "additionalProperties": false,
+      "description": "UTC datetime with comparison and timedelta arithmetic.",
+      "properties": {
+        "value": {
+          "format": "date-time",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "DateTime",
+      "type": "object"
+    },
+    "ScopedId": {
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "value": {
+          "exclusiveMinimum": 0,
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "value"
+      ],
+      "title": "ScopedId",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "uid": {
+      "$ref": "#/$defs/ScopedId"
+    },
+    "created_at": {
+      "$ref": "#/$defs/DateTime"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/DateTime"
+    },
+    "first_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "First Name"
+    },
+    "last_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Name"
+    },
+    "middle_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Middle Name"
+    },
+    "birthdate": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Birthdate"
+    },
+    "assigned_by_id": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assigned By Id"
+    },
+    "source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Id"
+    },
+    "comments": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comments"
+    },
+    "custom_fields": {
+      "additionalProperties": true,
+      "title": "Custom Fields",
+      "type": "object"
+    },
+    "communications": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Communication"
+      },
+      "title": "Communications",
+      "type": "array"
+    },
+    "version": {
+      "default": 1,
+      "exclusiveMinimum": 0,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "uid"
+  ],
+  "title": "Contact",
+  "type": "object"
+}

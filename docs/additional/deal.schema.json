@@ -1,0 +1,288 @@
+{
+  "$defs": {
+    "DateTime": {
+      "additionalProperties": false,
+      "description": "UTC datetime with comparison and timedelta arithmetic.",
+      "properties": {
+        "value": {
+          "format": "date-time",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "DateTime",
+      "type": "object"
+    },
+    "DealContact": {
+      "additionalProperties": false,
+      "description": "Relationship with a parent or guardian.",
+      "properties": {
+        "contact_id": {
+          "exclusiveMinimum": 0,
+          "title": "Contact Id",
+          "type": "integer"
+        },
+        "is_primary": {
+          "title": "Is Primary",
+          "type": "boolean"
+        },
+        "sort": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Sort",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "contact_id",
+        "is_primary"
+      ],
+      "title": "DealContact",
+      "type": "object"
+    },
+    "FileRef": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "file_id": {
+          "exclusiveMinimum": 0,
+          "title": "File Id",
+          "type": "integer"
+        },
+        "is_current": {
+          "default": false,
+          "title": "Is Current",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role",
+        "file_id"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "PaymentRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "enrollment",
+            "tuition"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "external_id": {
+          "title": "External Id",
+          "type": "string"
+        },
+        "namespace": {
+          "default": "legacy-school",
+          "title": "Namespace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "external_id"
+      ],
+      "title": "PaymentRef",
+      "type": "object"
+    },
+    "ScopedId": {
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "value": {
+          "exclusiveMinimum": 0,
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "value"
+      ],
+      "title": "ScopedId",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Persisted deal and its contact relationships.",
+  "properties": {
+    "uid": {
+      "$ref": "#/$defs/ScopedId"
+    },
+    "created_at": {
+      "$ref": "#/$defs/DateTime"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/DateTime"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "category_id": {
+      "exclusiveMinimum": 0,
+      "title": "Category Id",
+      "type": "integer"
+    },
+    "stage_id": {
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "source_description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Description"
+    },
+    "opportunity": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opportunity"
+    },
+    "currency_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Currency Id"
+    },
+    "closed": {
+      "default": false,
+      "title": "Closed",
+      "type": "boolean"
+    },
+    "assigned_by_id": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assigned By Id"
+    },
+    "source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Id"
+    },
+    "comments": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comments"
+    },
+    "custom_fields": {
+      "additionalProperties": true,
+      "title": "Custom Fields",
+      "type": "object"
+    },
+    "contacts": {
+      "items": {
+        "$ref": "#/$defs/DealContact"
+      },
+      "title": "Contacts",
+      "type": "array"
+    },
+    "payments": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PaymentRef"
+      },
+      "title": "Payments",
+      "type": "array"
+    },
+    "files": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FileRef"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "version": {
+      "default": 1,
+      "exclusiveMinimum": 0,
+      "title": "Version",
+      "type": "integer"
+    },
+    "merged_into_id": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Merged Into Id"
+    }
+  },
+  "required": [
+    "uid",
+    "title",
+    "category_id",
+    "stage_id",
+    "contacts"
+  ],
+  "title": "Deal",
+  "type": "object"
+}

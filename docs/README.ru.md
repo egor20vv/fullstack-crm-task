@@ -26,10 +26,10 @@
 
 | Файл | Содержимое |
 | --- | --- |
-| [tables.json](raw_task/tables.json) | Исходная структура пяти таблиц PostgreSQL, включая ключи и связи |
-| [deal.schema.json](raw_task/deal.schema.json) | JSON Schema сделки, включая связи с контактами и типы пользовательских полей |
-| [contact.schema.json](raw_task/contact.schema.json) | JSON Schema контакта, включая номера телефонов, адреса электронной почты и учётные записи в мессенджерах |
-| [mock.json](raw_task/mock.json) | Начальное состояние CRM и примеры запросов |
+| [tables.json](tables.json) | Исходная структура пяти таблиц PostgreSQL, включая ключи и связи |
+| [deal.schema.json](deal.schema.json) | JSON Schema сделки, включая связи с контактами и типы пользовательских полей |
+| [contact.schema.json](contact.schema.json) | JSON Schema контакта, включая номера телефонов, адреса электронной почты и учётные записи в мессенджерах |
+| [mock.json](mock.json) | Начальное состояние CRM и примеры запросов |
 
 ### Модель хранения
 
