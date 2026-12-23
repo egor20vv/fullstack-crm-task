@@ -15,9 +15,7 @@ from modules.crm.domain.names import NameMatch, compare_names, student_name
 
 
 MOCK = json.loads(
-    (Path(__file__).parents[2] / "docs" / "raw_task" / "mock.json").read_text(
-        encoding="utf-8"
-    )
+    (Path(__file__).parents[2] / "docs" / "mock.json").read_text(encoding="utf-8")
 )
 EXPECTED = [
     "CREATED",

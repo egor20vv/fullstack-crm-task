@@ -1,13 +1,11 @@
 """Execute supplied scenarios and record each delivery in its run."""
 
-import json
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import structlog
 from attrs import define
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from kernel.application import (
     ApplicationException,
@@ -25,51 +23,9 @@ from modules.runs.domain.repository import IRunRepository
 from modules.runs.domain.run import Run, RunStatus
 
 
-def load_mock() -> dict[str, Any]:
-    """Use the original assignment data in source and container layouts."""
-    backend = Path(__file__).resolve().parents[4]
-    path = backend.parent / "docs" / "raw_task" / "mock.json"
-    if not path.is_file():
-        path = backend / "docs" / "raw_task" / "mock.json"
-    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    return data
-
-
 class StartRun(Command[Run]):
-    scenario_index: int | None = Field(default=None, ge=0)
-    body: dict[str, Any] | None = None
+    bodies: list[dict[str, Any]] = Field(min_length=1)
     deferred: bool = False
-
-    @model_validator(mode="after")
-    def validate_mode(self) -> "StartRun":
-        """Run all, one sample, or one manually entered request."""
-        if self.scenario_index is not None and self.body is not None:
-            raise ValueError("Select one execution mode")
-        return self
-
-
-def select_scenarios(
-    request: StartRun, fixture: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """Select deliveries, preserving the original repeated first request."""
-    scenarios: list[dict[str, Any]] = fixture["requests"]
-    if request.body is not None:
-        return [{"scenario": "Manual request", "body": request.body}]
-    if request.scenario_index is None:
-        return scenarios
-    index = request.scenario_index
-    if index >= len(scenarios):
-        raise ApplicationException(GeneralErrors.NOT_FOUND, cause="scenario")
-    selected = scenarios[index]
-    prior = next(
-        (
-            item
-            for item in scenarios[:index]
-            if item["body"]["request_id"] == selected["body"]["request_id"]
-        ),
-        None,
-    )
-    return [prior, selected] if prior is not None else [selected]
 
 
 @handles(StartRun)
@@ -81,11 +37,9 @@ class StartRunHandler(IHandler[StartRun, Run]):
 
     async def handle(self, request: StartRun) -> Run:
         """Import fresh originals and process selected requests in order."""
-        fixture = load_mock()
-        scenarios = select_scenarios(request, fixture)
         run = Run(
             status=RunStatus.QUEUED,
-            total_requests=len(scenarios),
+            total_requests=len(request.bodies),
         )
         async with self._uow:
             await self._repository.save(run)
@@ -94,8 +48,7 @@ class StartRunHandler(IHandler[StartRun, Run]):
         return await ExecuteRunHandler(self._repository, self._uow, self._crm).handle(
             ExecuteRun(
                 run_id=run.uid.value,
-                scenario_index=request.scenario_index,
-                body=request.body,
+                bodies=request.bodies,
             )
         )
 
@@ -113,8 +66,6 @@ class ExecuteRunHandler(IHandler[ExecuteRun, Run]):
 
     async def handle(self, request: ExecuteRun) -> Run:
         """Execute a queued run in its own transaction scope."""
-        fixture = load_mock()
-        scenarios = select_scenarios(request, fixture)
         async with self._uow:
             run = await self._repository.get_by_id(request.run_id)
             if run is None:
@@ -126,11 +77,11 @@ class ExecuteRunHandler(IHandler[ExecuteRun, Run]):
             await self._repository.save(run)
         service = self._crm(request.run_id)
         try:
-            await service.seed(InitialState.model_validate(fixture["initial_state"]))
-            for ordinal, scenario in enumerate(scenarios):
-                await service.process(
-                    scenario["body"], ordinal=ordinal, scenario=scenario["scenario"]
-                )
+            async with self._uow:
+                initial_state = await self._repository.initial_state()
+            await service.seed(InitialState.model_validate(initial_state))
+            for ordinal, body in enumerate(request.bodies):
+                await service.process(body, ordinal=ordinal)
             status = RunStatus.COMPLETED
         except Exception:
             structlog.get_logger(__name__).exception(

@@ -18,7 +18,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/src ./src
 COPY backend/README.md backend/alembic.ini ./
 COPY backend/migrations ./migrations
-COPY docs/raw_task/mock.json ./docs/raw_task/mock.json
 RUN uv sync --frozen --no-dev
 
 EXPOSE 8000

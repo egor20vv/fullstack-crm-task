@@ -20,6 +20,14 @@ from sqlalchemy.dialects.postgresql import JSONB
 from common.database.metadata import metadata
 
 
+run_initial_state = Table(
+    "run_initial_state",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("data", JSONB, nullable=False),
+    CheckConstraint("id = 1", name="singleton"),
+)
+
 runs = Table(
     "runs",
     metadata,

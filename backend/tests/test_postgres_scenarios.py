@@ -43,7 +43,9 @@ def test_postgres_api_all_mock_and_manual_resolution():
             client.post("/runs", json={"body": {"request_id": "invalid"}}).status_code
             == 422
         )
-        response = client.post("/runs", json={})
+        bodies = [entry["body"] for entry in MOCK["requests"]]
+        assert client.post("/runs", json={}).status_code == 422
+        response = client.post("/runs", json={"bodies": bodies})
         assert response.status_code == 200, response.text
         run = response.json()
         assert run["status"] == "COMPLETED", run
@@ -57,6 +59,7 @@ def test_postgres_api_all_mock_and_manual_resolution():
         run_id = run["uid"]
         deliveries = client.get(f"/runs/{run_id}/items").json()
         assert [item["outcome"] for item in deliveries] == EXPECTED, deliveries
+        assert [item["body"] for item in deliveries] == bodies
         first_page = client.get(f"/runs/{run_id}/items", params={"limit": 3}).json()
         next_page = client.get(
             f"/runs/{run_id}/items",
@@ -108,7 +111,7 @@ def test_postgres_api_all_mock_and_manual_resolution():
             506,
             507,
         }
-        separate = client.post("/runs", json={"scenario_index": 15}).json()
+        separate = client.post("/runs", json={"body": bodies[15]}).json()
         assert separate["status"] == "COMPLETED"
         latest = client.get("/runs", params={"limit": 1}).json()
         earlier = client.get(
@@ -141,7 +144,7 @@ def test_postgres_api_all_mock_and_manual_resolution():
             f"/runs/{run_id}/deals/{deliveries[4]['result']['incoming_id']}/details"
         ).json()
         assert "1003" in historical["historical"]
-        queued = client.post("/runs?wait=false", json={"scenario_index": 0}).json()
+        queued = client.post("/runs?wait=false", json={"bodies": [bodies[0]]}).json()
         assert queued["status"] == "QUEUED"
         progress = queued
         import time
@@ -154,6 +157,13 @@ def test_postgres_api_all_mock_and_manual_resolution():
             time.sleep(0.05)
         assert progress["status"] == "COMPLETED"
         assert progress["processed_requests"] == 1
+        for index, body in enumerate(bodies):
+            batch = [bodies[0], body] if index == 17 else [body]
+            separate = client.post("/runs", json={"bodies": batch}).json()
+            assert separate["status"] == "COMPLETED"
+            items = client.get(f"/runs/{separate['uid']}/items").json()
+            assert [item["body"] for item in items] == batch
+            assert items[-1]["outcome"] == EXPECTED[index]
 
 
 async def test_postgres_concurrent_deliveries():

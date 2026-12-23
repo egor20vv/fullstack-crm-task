@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kernel.domain import IdentityUUID
 from modules.runs.domain.repository import IRunRepository
 from modules.runs.domain.run import Run
-from modules.runs.infrastructure.tables import run_items, runs
+from modules.runs.infrastructure.tables import run_initial_state, run_items, runs
 
 
 class SqlRunRepository(IRunRepository):
@@ -18,6 +18,13 @@ class SqlRunRepository(IRunRepository):
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def initial_state(self) -> dict[str, Any]:
+        """Read the baseline provisioned by database migration."""
+        result = await self._session.execute(
+            select(run_initial_state.c.data).where(run_initial_state.c.id == 1)
+        )
+        return dict(result.scalar_one())
 
     async def get_by_id(self, run_id: UUID) -> Run | None:
         """Load an existing run by its UUID."""

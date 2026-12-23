@@ -11,6 +11,10 @@ class IRunRepository(ABC):
     """Read and persist the run lifecycle."""
 
     @abstractmethod
+    async def initial_state(self) -> dict[str, Any]:
+        """Read the immutable baseline used by new runs."""
+
+    @abstractmethod
     async def get_by_id(self, run_id: UUID) -> Run | None:
         """Retrieve an existing isolated execution."""
 

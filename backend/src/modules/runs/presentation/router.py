@@ -28,14 +28,14 @@ router = create_router(prefix="/runs", tags=["runs"])
 class StartRunInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    scenario_index: int | None = Field(default=None, ge=0, strict=True)
     body: ApplicationInput | None = None
+    bodies: list[dict[str, Any]] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def validate_mode(self) -> "StartRunInput":
-        """Require at most one explicit execution mode."""
-        if self.scenario_index is not None and self.body is not None:
-            raise ValueError("Select one execution mode")
+        """Require one body or a nonempty ordered batch."""
+        if (self.body is None) == (self.bodies is None):
+            raise ValueError("Provide body or bodies")
         return self
 
 
@@ -47,22 +47,21 @@ async def start_run(
     tasks: FromDishka[TaskManager],
     wait: bool = True,
 ) -> Run:
-    """Start a new run from the original fixtures."""
+    """Start an isolated run using the submitted deliveries."""
     # Keep the original JSON for snapshots and idempotency. Pydantic conversion
     # would serialize Decimal and timestamps differently and insert defaults.
     raw = await request.json()
+    bodies = [raw["body"]] if payload.body is not None else raw["bodies"]
     run = await mediator.send(
         StartRun(
-            scenario_index=payload.scenario_index,
-            body=raw.get("body"),
+            bodies=bodies,
             deferred=not wait,
         )
     )
     if not wait:
         command = ExecuteRun(
             run_id=run.uid.value,
-            scenario_index=payload.scenario_index,
-            body=raw.get("body"),
+            bodies=bodies,
         )
         tasks.spawn(
             _execute(request.app.state.dishka_container, command),

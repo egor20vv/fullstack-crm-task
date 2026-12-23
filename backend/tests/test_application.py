@@ -1,17 +1,76 @@
 """Application kernel tests."""
 
+import json
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from kernel.application.cqrs import Command, Event, IHandler, Query
 from kernel.application.mediator import HandlerRegistry, Mediator, handles
+from memory_crm import MemoryStore
 from modules.crm.application.input import ApplicationInput
-from modules.runs.application.execution import GetRunItems, GetRunItemsHandler
+from modules.crm.application.service import CrmService
+from modules.crm.domain.contacts import Contact
+from modules.crm.domain.deal import Deal
+from modules.runs.application.execution import (
+    GetRunItems,
+    GetRunItemsHandler,
+    StartRun,
+    StartRunHandler,
+)
 from modules.runs.domain.repository import IRunRepository
+from modules.runs.domain.run import RunStatus
+from test_scenarios import MOCK
+
+
+def test_exported_schemas_match_models_and_baseline_matches_assignment() -> None:
+    root = Path(__file__).parents[2]
+    for path, model in (
+        ("frontend/src/data/application.schema.json", ApplicationInput),
+        ("docs/additional/deal.schema.json", Deal),
+        ("docs/additional/contact.schema.json", Contact),
+    ):
+        assert json.loads(
+            (root / path).read_text(encoding="utf-8")
+        ) == model.model_json_schema(mode="validation")
+    assert (
+        json.loads(
+            (root / "backend/migrations/data/initial_state.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        == MOCK["initial_state"]
+    )
+
+
+async def test_run_uses_submitted_bodies_and_database_baseline() -> None:
+    store = MemoryStore()
+    repository = AsyncMock(spec=IRunRepository)
+    repository.initial_state.return_value = MOCK["initial_state"]
+    repository.save.side_effect = lambda run: setattr(
+        repository.get_by_id, "return_value", run
+    )
+    body = {**MOCK["requests"][1]["body"], "request_id": "custom-from-client"}
+
+    def factory(run_id: UUID) -> CrmService:
+        store.run_id = run_id
+        return CrmService(store, store)
+
+    handler = StartRunHandler(cast(IRunRepository, repository), store, factory)
+    run = await handler.handle(StartRun(bodies=[{"request_id": "invalid"}, body, body]))
+    assert run.status == RunStatus.COMPLETED
+    assert run.total_requests == 3
+    assert [item.outcome for item in store.deliveries] == [
+        "ERROR",
+        "CREATED",
+        "REPLAYED",
+    ]
+    assert store.requests[body["request_id"]].body == body
+    repository.initial_state.assert_awaited_once()
 
 
 def test_application_contract_describes_typed_input() -> None:
