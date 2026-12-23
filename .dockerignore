@@ -3,5 +3,11 @@
 .tools
 **/node_modules
 **/dist
+backend/.venv
+backend/.template
+backend/.env
+backend/.mypy_cache
+backend/.pytest_cache
+backend/.ruff_cache
 **/*.log
 frontend/test-results

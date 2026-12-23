@@ -1,0 +1,11 @@
+services:
+  backend:
+    environment:
+      APP_ENVIRONMENT: prod
+      APP_LOG_LEVEL: WARNING
+      APP_LOG_JSON: "true"
+      UVICORN_LOG_LEVEL: warning
+      UVICORN_ACCESS_LOG: "false"
+  frontend:
+    volumes:
+      - ./frontend/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro

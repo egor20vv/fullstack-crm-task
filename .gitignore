@@ -3,4 +3,5 @@ dist/
 .tools/
 .cache/
 *.log
+backend/.template
 frontend/test-results/

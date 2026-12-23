@@ -1,8 +1,50 @@
 services:
+  db:
+    image: postgres:17-alpine
+    env_file:
+      - path: backend/.env.example
+      - path: backend/.env
+        required: false
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - crm-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: backend/.env.example
+      - path: backend/.env
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.factory:create_app --factory --host \"$$APP_HOST\" --port \"$${APP_PORT:-8000}\""]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      start_period: 15s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
     ports:
       - "127.0.0.1:5173:80"
+    command: ["nginx", "-g", "daemon off;"]
+    depends_on:
+      backend:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  crm-data:

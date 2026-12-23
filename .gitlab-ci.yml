@@ -1,0 +1,60 @@
+stages:
+  - check
+  - build
+
+backend-check:
+  stage: check
+  image: python:3.13-slim
+  services:
+    - name: postgres:17-alpine
+      alias: db
+  variables:
+    # Public credentials for this job's isolated disposable database.
+    POSTGRES_DB: crm_ci
+    POSTGRES_USER: crm_ci
+    POSTGRES_PASSWORD: ci-local-only
+    APP_DATABASE_URL: postgresql+asyncpg://crm_ci:ci-local-only@db:5432/crm_ci
+    CRM_TEST_DATABASE_URL: postgresql+asyncpg://crm_ci:ci-local-only@db:5432/crm_ci
+  script:
+    - pip install uv==0.14.0
+    - cd backend
+    - uv sync --frozen --all-groups
+    - uv run ruff check .
+    - uv run ruff format --check .
+    - uv run mypy
+    - uv run pyright
+    - |
+      for attempt in $(seq 1 30); do
+        if uv run python -c 'import socket; socket.create_connection(("db", 5432), 2).close()'; then break; fi
+        if [ "$attempt" -eq 30 ]; then exit 1; fi
+        sleep 1
+      done
+    - uv run alembic upgrade head
+    - uv run pytest -q
+
+frontend-check:
+  stage: check
+  image: node:22-alpine
+  script:
+    - npm install --global pnpm@11.25.0
+    - cd frontend
+    - pnpm --network-concurrency=4 --fetch-timeout=60000 install --frozen-lockfile
+    - pnpm lint
+    - pnpm test
+    - pnpm build
+
+build-images:
+  stage: build
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  needs:
+    - backend-check
+    - frontend-check
+  script:
+    - docker build -f backend/Dockerfile -t crm-backend:${CI_COMMIT_SHORT_SHA} .
+    - docker build -f frontend/Dockerfile -t crm-frontend:${CI_COMMIT_SHORT_SHA} .
