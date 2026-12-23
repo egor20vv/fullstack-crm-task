@@ -1,0 +1,53 @@
+// Validator for the JSON Schema keywords used by the supplied fixtures.
+export function validateRequest(body,dealSchema,contactSchema){
+  const errors=[];
+  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+  function check(value,schema,path,output){
+    if(schema.$ref){check(value,contactSchema,path,output);return;}
+    const types=Array.isArray(schema.type)?schema.type:schema.type?[schema.type]:[];
+    if(types.length&&!types.some(t=>t==='null'?value===null:t==='object'?object(value):t==='array'?Array.isArray(value):t==='integer'?Number.isInteger(value):t==='number'?typeof value==='number'&&Number.isFinite(value):typeof value===t)){output.push(`${path}: неверный тип`);return;}
+    if(schema.enum&&!schema.enum.includes(value))output.push(`${path}: недопустимое значение`);
+    if(typeof value==='string'){
+      if(schema.minLength&&value.length<schema.minLength)output.push(`${path}: пустое значение`);
+      if(schema.pattern&&!new RegExp(schema.pattern).test(value))output.push(`${path}: неверный формат`);
+    }
+    if(typeof value==='number'&&schema.minimum!==undefined&&value<schema.minimum)output.push(`${path}: минимум ${schema.minimum}`);
+    if(object(value)){
+      for(const key of schema.required||[])if(!Object.hasOwn(value,key))output.push(`${path}.${key}: обязательное поле`);
+      for(const [key,v]of Object.entries(value)){
+        if(schema.properties?.[key])check(v,schema.properties[key],`${path}.${key}`,output);
+        else if(schema.additionalProperties===false)output.push(`${path}.${key}: неизвестное поле`);
+      }
+    }
+    if(Array.isArray(value)){
+      if(schema.minItems&&value.length<schema.minItems)output.push(`${path}: недостаточно элементов`);
+      if(schema.uniqueItems&&new Set(value.map(x=>JSON.stringify(x))).size!==value.length)output.push(`${path}: повторяющиеся элементы`);
+      if(schema.items)value.forEach((v,i)=>check(v,schema.items,`${path}[${i}]`,output));
+    }
+    if(schema.anyOf&&!schema.anyOf.some(s=>{const branch=[];check(value,s,path,branch);return !branch.length;}))output.push(`${path}: нужны ID, имя или способы связи`);
+  }
+  if(!object(body))return ['Тело заявки должно быть объектом'];
+  if(typeof body.request_id!=='string'||!body.request_id.trim())errors.push('request_id: обязательная непустая строка');
+  const {request_id,...deal}=body;
+  check(deal,dealSchema,'Заявка',errors);
+  if(Array.isArray(body.contacts)){
+    if(body.contacts.filter(x=>x?.is_primary===true).length!==1)errors.push('Должен быть ровно один основной контакт');
+    body.contacts.forEach((link,i)=>{
+      const c=link?.contact;
+      if(object(c)&&!c.id&&!['first_name','last_name'].some(k=>typeof c[k]==='string'&&c[k].trim())&&!['phones','emails','im'].some(k=>Array.isArray(c[k])&&c[k].some(x=>typeof x?.value==='string'&&x.value.trim())))errors.push(`Контакт ${i+1}: укажите имя или способ связи`);
+    });
+  }
+  return errors;
+}
+export function normalizeForm(value){
+  const next=JSON.parse(JSON.stringify(value));
+  for(const key of ['birth_certificates','academic_transcripts']){
+    const v=next.custom_fields?.[key];
+    if(typeof v==='string'&&/^[1-9]\d*(,\s*[1-9]\d*)*$/.test(v))next.custom_fields[key]=[...new Set(v.split(',').map(Number))];
+  }
+  return next;
+}
+export function parseDraft(text,validate){
+  try{const value=JSON.parse(text);const errors=validate(value);return {value,errors};}
+  catch{return {errors:['Некорректный JSON: проверьте кавычки, запятые и скобки.']};}
+}

@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {validateRequest,parseDraft,normalizeForm} from './requestModel.js';
+const load=name=>JSON.parse(readFileSync(new URL(`../../raw_task/${name}`,import.meta.url),'utf8'));
+const mock=load('mock.json');
+const validate=body=>validateRequest(body,load('deal.schema.json'),load('contact.schema.json'));
+test('Все исходные запросы проходят проверку исходных JSON Schema',()=>{
+  for(const entry of mock.requests)assert.deepEqual(validate(entry.body),[],entry.scenario);
+});
+test('JSON обновляет модель только после синтаксической и структурной проверки',()=>{
+  assert(parseDraft('{',validate).errors.length>0);
+  assert(parseDraft('null',validate).errors.length>0);
+  assert(parseDraft('{"request_id":"x"}',validate).errors.length>0);
+  const body=structuredClone(mock.requests[0].body);
+  body.opportunity=0;body.closed=false;body.comments='';body.custom_fields.extra={unknown:true};
+  const result=parseDraft(JSON.stringify(body),validate);
+  assert.deepEqual(result.errors,[]);assert.deepEqual(result.value,body);
+});
+test('Типы контактов и единственный основной контакт проверяются',()=>{
+  const body=structuredClone(mock.requests[0].body);
+  body.contacts[0].contact.phones[0].value_type=42;
+  assert(validate(body).length>0);
+  body.contacts[0].contact={phones:[]};assert(validate(body).length>0);
+  body.contacts[0].is_primary=false;assert(validate(body).some(x=>x.includes('основной')));
+});
+test('Форма преобразует списки ID без потери null, false и неизвестных полей',()=>{
+  const draft={request_id:'x',custom_fields:{birth_certificates:'503, 504',grade:null,extra:false},opportunity:0};
+  const result=normalizeForm(draft);
+  assert.deepEqual(result.custom_fields.birth_certificates,[503,504]);
+  assert.equal(result.custom_fields.grade,null);assert.equal(result.custom_fields.extra,false);assert.equal(result.opportunity,0);
+  assert.equal(draft.custom_fields.birth_certificates,'503, 504');
+});
