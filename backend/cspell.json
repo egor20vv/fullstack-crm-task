@@ -1,0 +1,24 @@
+{
+  "version": "0.2",
+  "enabled": true,
+  "language": "en,ru",
+  "import": ["@cspell/dict-ru_ru/cspell-ext.json"],
+  
+  "ignorePaths": [
+    ".venv",
+    ".git",
+    "uv.lock",
+    "**/*.lock",
+    "pyproject.toml"
+  ],
+  "dictionaryDefinitions": [
+    {
+      "name": "project-words",
+      "path": "//Users/User/Desktop/home-prj/extensions/cspell/cspell.txt",
+      "addWords": true
+    }
+  ],
+  "dictionaries": [
+    "project-words"
+  ]
+}
