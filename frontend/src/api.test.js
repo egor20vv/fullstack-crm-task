@@ -25,7 +25,9 @@ test('Промежуточный опрос получает только нов
 test('Запуск возвращает ID для опроса прогресса, данные сделки читаются по ID запуска',async context=>{
   const called=[];
   context.mock.method(globalThis,'fetch',async (url,options)=>{called.push({url,options});return jsonResponse({uid:'run',status:'QUEUED'});});
-  assert.equal((await api.startRun({})).status,'QUEUED');
+  const payload={bodies:[{request_id:'req-01'},{request_id:'req-01'}]};
+  assert.equal((await api.startRun(payload)).status,'QUEUED');
+  assert.deepEqual(JSON.parse(called[0].options.body),payload);
   await api.getRun('run');
   await api.dealDetails('run',1001);
   assert.deepEqual(called.map(item=>item.url),['/api/runs?wait=false','/api/runs/run','/api/runs/run/deals/1001/details']);

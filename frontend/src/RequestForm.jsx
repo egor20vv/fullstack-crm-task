@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import dealSchema from '../../docs/raw_task/deal.schema.json';
-import contactSchema from '../../docs/raw_task/contact.schema.json';
-import { validateRequest, normalizeForm, parseDraft, defaultCurrencies } from './requestModel';
+import applicationSchema from './data/application.schema.json';
+import { validateRequest, normalizeForm, parseDraft } from './requestModel';
 import { api } from './api';
 
 const dealFields = [
@@ -24,7 +23,7 @@ const customFields = [
 const contactFields = [['first_name','Имя'],['last_name','Фамилия'],['middle_name','Отчество'],['birthdate','Дата рождения','date'],['assigned_by_id','ID менеджера','id'],['source_id','Источник'],['comments','Комментарий']];
 const pipelines = [['1','Sales US'],['2','Sales MENA'],['3','Enrollment'],['4','Duplicates'],['5','Reactivation']];
 const stages = [['NEW','Новая'],['CONTACTED','Связались'],['IN_PROGRESS','В работе'],['DEMO_SCHEDULED','Урок назначен'],['PAYMENT_PENDING','Ожидает оплаты'],['WON','Успешная'],['LOST','Проиграна'],['DUPLICATE','Дубликат']];
-const defaultReferences={stages:stages.map(([id])=>id),currencies:defaultCurrencies};
+const defaultReferences={stages:stages.map(([id])=>id),currencies:applicationSchema.properties.currency_id.enum};
 const own = (value,key) => Object.prototype.hasOwnProperty.call(value || {},key);
 const display = value => value === undefined ? 'Не передано' : value === null ? 'null' : value === '' ? 'Пустая строка' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 function Field({spec,value,onChange,readOnly,automatic=false,files=[],referenceData=defaultReferences}) {
@@ -74,7 +73,7 @@ export function CreateRequest({contacts,files,onSubmit,onClose}) {
   const [referenceData,setReferenceData]=useState(null);
   const [referenceError,setReferenceError]=useState('');
   useEffect(()=>{let active=true;api.referenceData().then(data=>{if(active)setReferenceData(data);}).catch(error=>{if(active)setReferenceError(error.message);});return()=>{active=false;};},[]);
-  const validate=body=>validateRequest(body,dealSchema,contactSchema,referenceData);
+  const validate=body=>validateRequest(body,applicationSchema,referenceData);
   const parsed=parseDraft(text,validate);
   function updateForm(next){
     const normalized=normalizeForm(next);

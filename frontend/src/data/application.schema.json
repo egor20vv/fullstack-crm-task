@@ -1,0 +1,599 @@
+{
+  "$defs": {
+    "CommunicationInput": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "value_type": {
+          "enum": [
+            "HOME",
+            "WORK",
+            "MOBILE",
+            "OTHER"
+          ],
+          "title": "Value Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "value_type"
+      ],
+      "title": "CommunicationInput",
+      "type": "object"
+    },
+    "ContactLinkInput": {
+      "additionalProperties": false,
+      "properties": {
+        "contact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContactReferenceInput"
+            },
+            {
+              "$ref": "#/$defs/NewContactInput"
+            }
+          ],
+          "title": "Contact"
+        },
+        "is_primary": {
+          "title": "Is Primary",
+          "type": "boolean"
+        },
+        "sort": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Sort",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "contact",
+        "is_primary"
+      ],
+      "title": "ContactLinkInput",
+      "type": "object"
+    },
+    "ContactReferenceInput": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "exclusiveMinimum": 0,
+          "title": "Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ContactReferenceInput",
+      "type": "object"
+    },
+    "CustomFieldsInput": {
+      "additionalProperties": true,
+      "description": "Known fields are typed; future CRM fields remain valid JSON extensions.",
+      "properties": {
+        "student_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Student Name"
+        },
+        "student_first_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Student First Name"
+        },
+        "student_last_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Student Last Name"
+        },
+        "student_legal_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Student Legal Name"
+        },
+        "payment_enrollment_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payment Enrollment Id"
+        },
+        "payment_tuition_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payment Tuition Id"
+        },
+        "utm_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Utm Source"
+        },
+        "utm_campaign": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Utm Campaign"
+        },
+        "children_enrolling": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Children Enrolling"
+        },
+        "grade": {
+          "anyOf": [
+            {
+              "enum": [
+                "K",
+                "G1",
+                "G2",
+                "G3",
+                "G4",
+                "G5",
+                "G6",
+                "G7",
+                "G8",
+                "G9",
+                "G10",
+                "G11",
+                "G12"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grade"
+        },
+        "signed_agreement": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed Agreement"
+        },
+        "payment_proof": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payment Proof"
+        },
+        "birth_certificates": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Birth Certificates",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "academic_transcripts": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Academic Transcripts",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "title": "CustomFieldsInput",
+      "type": "object"
+    },
+    "NewContactInput": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "first_name"
+          ]
+        },
+        {
+          "required": [
+            "last_name"
+          ]
+        },
+        {
+          "required": [
+            "phones"
+          ]
+        },
+        {
+          "required": [
+            "emails"
+          ]
+        },
+        {
+          "required": [
+            "im"
+          ]
+        }
+      ],
+      "properties": {
+        "first_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Name"
+        },
+        "last_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Name"
+        },
+        "middle_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Middle Name"
+        },
+        "birthdate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Birthdate"
+        },
+        "assigned_by_id": {
+          "exclusiveMinimum": 0,
+          "title": "Assigned By Id",
+          "type": "integer"
+        },
+        "source_id": {
+          "minLength": 1,
+          "title": "Source Id",
+          "type": "string"
+        },
+        "comments": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comments"
+        },
+        "created_at": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "custom_fields": {
+          "additionalProperties": true,
+          "title": "Custom Fields",
+          "type": "object"
+        },
+        "phones": {
+          "items": {
+            "$ref": "#/$defs/CommunicationInput"
+          },
+          "title": "Phones",
+          "type": "array"
+        },
+        "emails": {
+          "items": {
+            "$ref": "#/$defs/NonPhoneCommunicationInput"
+          },
+          "title": "Emails",
+          "type": "array"
+        },
+        "im": {
+          "items": {
+            "$ref": "#/$defs/NonPhoneCommunicationInput"
+          },
+          "title": "Im",
+          "type": "array"
+        }
+      },
+      "title": "NewContactInput",
+      "type": "object"
+    },
+    "NonPhoneCommunicationInput": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "value_type": {
+          "enum": [
+            "HOME",
+            "WORK",
+            "OTHER"
+          ],
+          "title": "Value Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "value_type"
+      ],
+      "title": "NonPhoneCommunicationInput",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "category_id": {
+      "enum": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "title": "Category Id",
+      "type": "integer"
+    },
+    "stage_id": {
+      "minLength": 1,
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "assigned_by_id": {
+      "exclusiveMinimum": 0,
+      "title": "Assigned By Id",
+      "type": "integer"
+    },
+    "source_id": {
+      "minLength": 1,
+      "title": "Source Id",
+      "type": "string"
+    },
+    "comments": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comments"
+    },
+    "created_at": {
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "source_description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Description"
+    },
+    "opportunity": {
+      "anyOf": [
+        {
+          "maximum": 999999999999.99,
+          "minimum": 0,
+          "multipleOf": 0.01,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opportunity"
+    },
+    "currency_id": {
+      "enum": [
+        "USD",
+        "EUR",
+        "GBP",
+        "AED",
+        "SAR"
+      ],
+      "title": "Currency Id",
+      "type": "string"
+    },
+    "closed": {
+      "default": false,
+      "title": "Closed",
+      "type": "boolean"
+    },
+    "contacts": {
+      "contains": {
+        "properties": {
+          "is_primary": {
+            "const": true
+          }
+        },
+        "required": [
+          "is_primary"
+        ]
+      },
+      "description": "Exactly one primary contact and unique existing contact IDs.",
+      "items": {
+        "$ref": "#/$defs/ContactLinkInput"
+      },
+      "maxContains": 1,
+      "minContains": 1,
+      "minItems": 1,
+      "title": "Contacts",
+      "type": "array"
+    },
+    "custom_fields": {
+      "$ref": "#/$defs/CustomFieldsInput"
+    },
+    "request_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Request Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "category_id",
+    "stage_id",
+    "contacts",
+    "custom_fields",
+    "request_id"
+  ],
+  "title": "ApplicationInput",
+  "type": "object"
+}

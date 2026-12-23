@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import mock from '../../docs/raw_task/mock.json';
+import mock from './data/mock.json';
 import { api, pageSize } from './api';
 import { candidateLabel, conflictLabels, dealList, defaultParticipants, evidencePresentation, fileRoles, identitySource, makeChoices, parseItem, parseRun, pipelineNames, studentLabel, withReview } from './serverModel';
 import { DealComparison, SnapshotChanges } from './DealComparison';
 import { displayStatus, displayOutcomes, outcomes } from './resultStatus';
 import { CreateRequest, RequestView } from './RequestForm';
+import { buildScenarioCatalog, scenarioLabel } from './scenarioCatalog';
 import './styles.css';
 
-const catalog = mock.requests.map((entry, index) => ({...entry, entries: index === mock.requests.length - 1 ? [mock.requests[0], entry] : [entry]}));
+const catalog = buildScenarioCatalog(mock.requests);
+const parseDelivery = item => parseItem({...item, scenario:scenarioLabel(item,catalog)});
 const date = value => value ? new Date(value).toLocaleString('ru-RU', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '—';
 const duration = value => value == null ? '—' : `${(value / 1000).toFixed(1)} с`;
 const label = value => value === undefined ? 'Не передано' : value === null ? 'null' : value === '' ? 'Пустая строка' : typeof value === 'object' ? JSON.stringify(value) : String(value);
@@ -133,7 +135,7 @@ function App() {
       while(['QUEUED','RUNNING'].includes(metadata.status)){
         if(token!==runSequence.current)return;
         setBusy(true);setProgress({processed:metadata.processed_requests,total:metadata.total_requests});
-        upsertRun(parseRun(metadata,items.filter(item=>item.ordinal<metadata.processed_requests).map(parseItem)));setLoading(false);
+        upsertRun(parseRun(metadata,items.filter(item=>item.ordinal<metadata.processed_requests).map(parseDelivery)));setLoading(false);
         await new Promise(resolve=>setTimeout(resolve,200));
         const next=await api.getRun(id);
         if(next.processed_requests!==metadata.processed_requests)items=[...items,...await api.listItems(id,items.at(-1)?.ordinal)];
@@ -141,7 +143,7 @@ function App() {
       }
       if(token!==runSequence.current)return;
       items=[...items,...await api.listItems(id,items.at(-1)?.ordinal)];
-      let loaded=items.map(parseItem);
+      let loaded=items.map(parseDelivery);
       const reviews=loaded.filter(item=>item.reviewId);
       for(let offset=0;offset<reviews.length;offset+=8){
         const chunk=reviews.slice(offset,offset+8);
@@ -174,7 +176,7 @@ function App() {
     catch(problem){if(token===runSequence.current)setError(errorText(problem));}
     finally{if(token===runSequence.current){setBusy(false);setProgress(null);}}
   }
-  function single(index){execute({scenario_index:index},catalog[index].entries.length);}
+  function single(index){execute({bodies:catalog[index].entries.map(entry=>entry.body)},catalog[index].entries.length);}
   function closeDetail(){if(resolving)return;++reviewSequence.current;setDetail(null);setReview(null);setReviewError('');setReviewBusy(false);}
   function acceptComparison(snapshot,result,selection,preferred){
     setReview(snapshot);setStale(false);setChoices({});setParticipants(selection);
@@ -220,7 +222,7 @@ function App() {
   const shownProgress=progress||(page==='workspace'&&run?{processed:run.processed,total:run.total}:null);
   return <div className="shell"><aside><a className="brand" href="#" onClick={event=>{event.preventDefault();setPage('workspace');}}><span className="brand-icon">к</span>контур<span className="brand-dot">.</span></a><div className="workspace-label">LEGACY SCHOOL <span>CRM</span></div><nav>{[['workspace','▦','Обзор запусков'],['scenarios','▷','Сценарии'],['history','◷','История']].map(([key,icon,title])=><button key={key} className={page===key?'nav active':'nav'} onClick={()=>setPage(key)}><span>{icon}</span>{title}{key==='scenarios'&&<small>{catalog.length}</small>}</button>)}</nav><div className="sidebar-bottom"><span className="avatar">LS</span><div>Legacy School<small>Контроль качества данных</small></div></div></aside>
   <div className="main"><header><div>Рабочее пространство <span>/</span> <strong>Контроль дубликатов</strong></div><span className={`environment ${connected===false?'offline':''}`}><i/>{connected===null?'Подключение к API':connected?'API подключён':'API недоступен'}</span></header><main>
-  <div className="page-heading"><div className="eyebrow">КАЧЕСТВО ДАННЫХ</div><div className="heading-row"><div><h1>{page==='history'?'История запусков':page==='scenarios'?'Сценарии проверки':'Контроль дубликатов'}</h1><p>Обработка заявок и разрешение конфликтов</p></div><div className="actions"><button className="button" disabled={busy} onClick={()=>setCreating(true)}>＋ Добавить</button><button className="button primary" disabled={busy} onClick={()=>execute({},catalog.length)}>{busy?'Выполняется…':'▷ Запустить все'} <span>{catalog.length}</span></button></div></div></div>
+  <div className="page-heading"><div className="eyebrow">КАЧЕСТВО ДАННЫХ</div><div className="heading-row"><div><h1>{page==='history'?'История запусков':page==='scenarios'?'Сценарии проверки':'Контроль дубликатов'}</h1><p>Обработка заявок и разрешение конфликтов</p></div><div className="actions"><button className="button" disabled={busy} onClick={()=>setCreating(true)}>＋ Добавить</button><button className="button primary" disabled={busy} onClick={()=>execute({bodies:catalog.map(entry=>entry.body)},catalog.length)}>{busy?'Выполняется…':'▷ Запустить все'} <span>{catalog.length}</span></button></div></div></div>
   {error&&<div role="alert" className="error-notice"><span>{error}</span><button aria-label="Закрыть сообщение" onClick={()=>setError('')}>×</button></div>}
   {connected===false&&<div className="callout"><p>Не удалось подключиться к серверу. Проверьте запуск бэкенда.</p><button className="button" onClick={()=>{setLoading(true);setError('');loadHistory();}}>Повторить подключение</button></div>}
   {shownProgress&&<div className="progress-panel" role="status">Обработано <strong>{shownProgress.processed} из {shownProgress.total}</strong><progress aria-label="Количество обработанных заявок" value={shownProgress.processed} max={shownProgress.total||1}/><p>{progress?'Результаты обновляются по мере обработки.':run?.status==='FAILED'?'Запуск завершился с ошибкой.':run?.status==='COMPLETED'?'Запуск завершён.':'Запуск в обработке.'}</p></div>}

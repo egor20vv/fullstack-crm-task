@@ -2,10 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateRequest,parseDraft,normalizeForm} from './requestModel.js';
-const load=name=>JSON.parse(readFileSync(new URL(`../../docs/raw_task/${name}`,import.meta.url),'utf8'));
+const load=name=>JSON.parse(readFileSync(new URL(`./data/${name}`,import.meta.url),'utf8'));
 const mock=load('mock.json');
-const validate=body=>validateRequest(body,load('deal.schema.json'),load('contact.schema.json'));
-test('Все исходные запросы проходят проверку исходных JSON Schema',()=>{
+const schema=load('application.schema.json');
+const validate=body=>validateRequest(body,schema);
+test('Все исходные запросы проходят проверку JSON Schema API',()=>{
   for(const entry of mock.requests)assert.deepEqual(validate(entry.body),[],entry.scenario);
 });
 test('JSON обновляет модель только после синтаксической и структурной проверки',()=>{
@@ -38,7 +39,17 @@ test('Справочники, календарь и денежная точно�
   body.created_at='2026-02-28T12:00:00Z';body.opportunity=0.123;assert(validate(body).length>0);
   body.opportunity=0.29;body.stage_id='FOLLOW_UP';
   assert(validate(body).length>0);
-  assert.deepEqual(validateRequest(body,load('deal.schema.json'),load('contact.schema.json'),{stages:['FOLLOW_UP'],currencies:['USD']}),[]);
+  assert.deepEqual(validateRequest(body,schema,{stages:['FOLLOW_UP'],currencies:['USD']}),[]);
+});
+test('Типизированные поля API и допустимые расширения проверяются без потери значений',()=>{
+  const body=structuredClone(mock.requests[0].body);
+  for(const fields of [
+    {opportunity:'12.34'}, {opportunity:0.0000000000001}, {currency_id:null}, {created_at:null},
+    {custom_fields:{grade:'G99'}}, {custom_fields:{children_enrolling:false}},
+    {custom_fields:{birth_certificates:[1,1]}}, {custom_fields:{signed_agreement:true}},
+  ]) assert(validate({...body,...fields}).length>0);
+  const valid={...body,opportunity:999999999999.99,custom_fields:{grade:'G5',extra:{flag:false,count:0,empty:null}}};
+  assert.deepEqual(validate(valid),[]);
 });
 test('Форма преобразует списки ID без потери null, false и неизвестных полей',()=>{
   const draft={request_id:'x',custom_fields:{birth_certificates:'503, 504',grade:null,extra:false},opportunity:0};
