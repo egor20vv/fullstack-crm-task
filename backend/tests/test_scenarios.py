@@ -369,7 +369,46 @@ async def test_distinct_survives_change_of_primary():
     merged = await service.process(new)
     assert merged.outcome == Outcome.AUTO_MERGED and merged.primary_id is not None
     assert await store.are_distinct(merged.primary_id, pending.incoming_id)
+    assert await store.distinct_pairs([merged.primary_id, pending.incoming_id]) == [
+        tuple(sorted((merged.primary_id, pending.incoming_id)))
+    ]
     assert store.deals[pending.incoming_id].merged_into_id is None
+
+
+async def test_comparison_blocks_distinct_group_until_participants_change():
+    service, store = await seeded()
+    different = await service.process(request("different", "G6"))
+    assert different.review_id is not None and different.incoming_id is not None
+    original = await service.comparison(different.review_id)
+    await service.resolve(
+        different.review_id, "distinct-op", "distinct", original["versions"]
+    )
+    incoming = await service.process(request("undecided"))
+    assert incoming.review_id is not None and incoming.incoming_id is not None
+    comparison = await service.comparison(incoming.review_id)
+    assert comparison["distinct_pairs"] == [(1001, different.incoming_id)]
+    assert comparison["merge_blocked_reason"] == "Previously distinguished deals"
+    assert comparison["allowed_primary_ids"] == []
+    with pytest.raises(ValueError, match="Previously distinguished deals"):
+        await service.resolve(
+            incoming.review_id, "blocked-op", "merge", comparison["versions"], 1001
+        )
+    assert store.reviews[incoming.review_id].status == "OPEN"
+    participants = [1001, incoming.incoming_id]
+    selected = await service.comparison(incoming.review_id, participants)
+    assert selected["distinct_pairs"] == []
+    assert selected["merge_blocked_reason"] is None
+    assert selected["allowed_primary_ids"] == [1001]
+    await service.resolve(
+        incoming.review_id,
+        "valid-op",
+        "merge",
+        selected["versions"],
+        1001,
+        participant_ids=participants,
+    )
+    assert store.deals[incoming.incoming_id].merged_into_id == 1001
+    assert store.deals[different.incoming_id].merged_into_id is None
 
 
 async def test_failure_after_writing_primary_rolls_back_whole_group(monkeypatch):

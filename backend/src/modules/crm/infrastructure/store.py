@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Select,
     and_,
     any_,
     bindparam,
@@ -485,17 +486,16 @@ class SqlCrmStore(CrmStore):
         )
         return (await self.session.execute(query)).scalar_one_or_none() is not None
 
-    async def any_distinct(self, deal_ids: list[int]) -> bool:
-        """Check negative relationships for the entire group with one indexed query."""
-        if len(deal_ids) < 2:
-            return False
+    def _distinct_root_pairs_query(self, deal_ids: list[int]) -> Select[Any, Any]:
         left = deals.alias("left_record")
         right = deals.alias("right_record")
         left_root = func.coalesce(left.c.merged_into_id, left.c.id)
         right_root = func.coalesce(right.c.merged_into_id, right.c.id)
         ids = bindparam("group_ids", value=deal_ids, type_=ARRAY(BigInteger))
-        query = (
-            select(deal_relations.c.kind)
+        return (
+            select(
+                func.least(left_root, right_root), func.greatest(left_root, right_root)
+            )
             .select_from(
                 deal_relations.join(
                     left,
@@ -518,9 +518,23 @@ class SqlCrmStore(CrmStore):
                 left_root == any_(ids),
                 right_root == any_(ids),
             )
-            .limit(1)
         )
-        return (await self.session.execute(query)).scalar_one_or_none() is not None
+
+    async def any_distinct(self, deal_ids: list[int]) -> bool:
+        """Check negative relationships for the entire group with one indexed query."""
+        if len(deal_ids) < 2:
+            return False
+        query = self._distinct_root_pairs_query(deal_ids).limit(1)
+        return (await self.session.execute(query)).first() is not None
+
+    async def distinct_pairs(self, deal_ids: list[int]) -> list[tuple[int, int]]:
+        """Return distinct current root pairs, without repeated historical links."""
+        if len(deal_ids) < 2:
+            return []
+        rows = await self.session.execute(
+            self._distinct_root_pairs_query(deal_ids).distinct()
+        )
+        return sorted((int(left), int(right)) for left, right in rows)
 
     async def audit(self, event_type: str, payload: dict[str, Any]) -> None:
         """Store an immutable operation event."""

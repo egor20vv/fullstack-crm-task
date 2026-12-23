@@ -5,11 +5,81 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from kernel.application.cqrs import Command, Event, IHandler, Query
 from kernel.application.mediator import HandlerRegistry, Mediator, handles
+from modules.crm.application.input import ApplicationInput
 from modules.runs.application.execution import GetRunItems, GetRunItemsHandler
 from modules.runs.domain.repository import IRunRepository
+
+
+def test_application_contract_describes_typed_input() -> None:
+    schema = ApplicationInput.model_json_schema(mode="validation")
+    properties = schema["properties"]
+    assert {item["type"] for item in properties["opportunity"]["anyOf"]} == {
+        "number",
+        "null",
+    }
+    assert properties["currency_id"]["type"] == "string"
+    assert "default" not in properties["currency_id"]
+    assert (
+        properties["contacts"]["minContains"]
+        == properties["contacts"]["maxContains"]
+        == 1
+    )
+    definitions = schema["$defs"]
+    contact = definitions["ContactLinkInput"]["properties"]["contact"]
+    assert {item["$ref"] for item in contact["anyOf"]} == {
+        "#/$defs/ContactReferenceInput",
+        "#/$defs/NewContactInput",
+    }
+    reference = definitions["ContactReferenceInput"]
+    assert set(reference["properties"]) == {"id"}
+    assert reference["additionalProperties"] is False
+    custom = definitions["CustomFieldsInput"]
+    assert custom["additionalProperties"] is True
+    assert custom["properties"]["birth_certificates"]["uniqueItems"] is True
+    assert {"grade", "children_enrolling", "signed_agreement"} <= set(
+        custom["properties"]
+    )
+
+
+def test_application_contract_preserves_extensions_and_rejects_invalid_shapes() -> None:
+    body = {
+        "request_id": "contract",
+        "title": "Application",
+        "category_id": 1,
+        "stage_id": "NEW",
+        "contacts": [{"contact": {"id": 101}, "is_primary": True}],
+        "custom_fields": {
+            "grade": "G5",
+            "extension": {"flag": False, "count": 0, "empty": None, "items": []},
+        },
+        "opportunity": 12.34,
+    }
+    parsed = ApplicationInput.model_validate(body)
+    assert parsed.custom_fields.model_dump(exclude_unset=True) == body["custom_fields"]
+    for fields in (
+        {"opportunity": "12.34"},
+        {"currency_id": None},
+        {"created_at": None},
+        {"custom_fields": {"children_enrolling": False}},
+        {"custom_fields": {"birth_certificates": [1, 1]}},
+        {"custom_fields": {"signed_agreement": True}},
+        {"custom_fields": {"grade": "G99"}},
+        {
+            "contacts": [
+                {"contact": {"id": 101, "first_name": "John"}, "is_primary": True}
+            ]
+        },
+        {"contacts": [{"contact": {"comments": "No identity"}, "is_primary": True}]},
+    ):
+        with pytest.raises(ValidationError):
+            ApplicationInput.model_validate({**body, **fields})
+    ApplicationInput.model_validate(
+        {**body, "contacts": [{"contact": {"first_name": None}, "is_primary": True}]}
+    )
 
 
 async def test_history_projects_names_from_original_saved_snapshots():

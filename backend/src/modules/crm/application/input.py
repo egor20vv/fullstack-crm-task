@@ -1,9 +1,10 @@
 """Import the original request format into the CRM domain."""
 
 import re
+from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal, Self, get_args
+from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import (
     AwareDatetime,
@@ -14,6 +15,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from kernel.domain import DateTime
 from modules.crm.domain.contacts import Communication, Contact, FileRef, PaymentRef
@@ -32,6 +34,45 @@ PAYMENT_FIELDS: dict[str, Literal["enrollment", "tuition"]] = {
 }
 CurrencyCode = Literal["USD", "EUR", "GBP", "AED", "SAR"]
 CURRENCIES: set[str] = set(get_args(CurrencyCode))
+Grade = Literal[
+    "K", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12"
+]
+TIMESTAMP_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$"
+DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+TimestampInput = Annotated[
+    AwareDatetime,
+    WithJsonSchema(
+        {"type": "string", "format": "date-time", "pattern": TIMESTAMP_PATTERN},
+        mode="validation",
+    ),
+]
+BirthdayInput = Annotated[
+    date,
+    WithJsonSchema(
+        {"type": "string", "format": "date", "pattern": DATE_PATTERN}, mode="validation"
+    ),
+]
+AmountInput = Annotated[
+    Decimal,
+    Field(ge=0, allow_inf_nan=False, max_digits=14, decimal_places=2),
+    WithJsonSchema(
+        {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "multipleOf": 0.01,
+        },
+        mode="validation",
+    ),
+]
+FileId = Annotated[int, Field(strict=True, gt=0)]
+ChildCount = Annotated[int, Field(strict=True, ge=0)]
+CONTACT_DATA_KEYS = ("first_name", "last_name", "phones", "emails", "im")
+
+
+def omit_null_default(schema: dict[str, Any]) -> None:
+    """Keep omission distinct from an explicitly forbidden null in OpenAPI."""
+    schema.pop("default", None)
 
 
 class InputModel(BaseModel):
@@ -62,8 +103,7 @@ class InputModel(BaseModel):
             if key in data and not isinstance(data[key], datetime):
                 value = data[key]
                 if not isinstance(value, str) or not re.fullmatch(
-                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})",
-                    value,
+                    TIMESTAMP_PATTERN, value
                 ):
                     raise ValueError(f"{key} must be an ISO timestamp")
         birthday = data.get("birthdate")
@@ -72,41 +112,48 @@ class InputModel(BaseModel):
             and not isinstance(birthday, date)
             and (
                 not isinstance(birthday, str)
-                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", birthday)
+                or not re.fullmatch(DATE_PATTERN, birthday)
             )
         ):
             raise ValueError("birthdate must be an ISO date")
         return data
 
 
-class CommunicationInput(InputModel):
-    value_type: Literal["HOME", "WORK", "MOBILE", "OTHER"]
+class CommunicationFields(InputModel):
     value: str = Field(min_length=1)
     provider: str | None = None
 
 
-class ContactInput(InputModel):
-    id: PositiveInt | None = None
+class CommunicationInput(CommunicationFields):
+    value_type: Literal["HOME", "WORK", "MOBILE", "OTHER"]
+
+
+class NonPhoneCommunicationInput(CommunicationFields):
+    value_type: Literal["HOME", "WORK", "OTHER"]
+
+
+class ContactFields(InputModel):
     first_name: str | None = None
     last_name: str | None = None
     middle_name: str | None = None
-    birthdate: date | None = None
-    assigned_by_id: PositiveInt | None = None
-    source_id: str | None = Field(default=None, min_length=1)
+    birthdate: BirthdayInput | None = None
+    assigned_by_id: PositiveInt | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
+    )
+    source_id: str | SkipJsonSchema[None] = Field(
+        default=None, min_length=1, json_schema_extra=omit_null_default
+    )
     comments: str | None = None
-    created_at: AwareDatetime | None = None
-    updated_at: AwareDatetime | None = None
+    created_at: TimestampInput | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
+    )
+    updated_at: TimestampInput | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
+    )
     custom_fields: dict[str, Any] = Field(default_factory=dict)
     phones: list[CommunicationInput] = Field(default_factory=list)
-    emails: list[CommunicationInput] = Field(default_factory=list)
-    im: list[CommunicationInput] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def validate_communication_types(self) -> "ContactInput":
-        """The original schema allows MOBILE only for phones."""
-        if any(channel.value_type == "MOBILE" for channel in self.emails + self.im):
-            raise ValueError("Invalid email or IM value_type")
-        return self
+    emails: list[NonPhoneCommunicationInput] = Field(default_factory=list)
+    im: list[NonPhoneCommunicationInput] = Field(default_factory=list)
 
     def to_contact(self, uid: ScopedId) -> Contact:
         """Convert imported or newly created contact data."""
@@ -122,7 +169,7 @@ class ContactInput(InputModel):
             DateTime.from_datetime(self.updated_at) if self.updated_at else created
         )
         channels: tuple[
-            tuple[Literal["PHONE", "EMAIL", "IM"], list[CommunicationInput]], ...
+            tuple[Literal["PHONE", "EMAIL", "IM"], Sequence[CommunicationFields]], ...
         ] = (("PHONE", self.phones), ("EMAIL", self.emails), ("IM", self.im))
         return Contact(
             uid=uid,
@@ -137,95 +184,121 @@ class ContactInput(InputModel):
         )
 
 
+class ContactInput(ContactFields):
+    """An original contact with an assigned ID, used during initial import."""
+
+    id: PositiveInt
+
+
+class ContactReferenceInput(InputModel):
+    id: PositiveInt
+
+
+class NewContactInput(ContactFields):
+    model_config = ConfigDict(
+        json_schema_extra={"anyOf": [{"required": [key]} for key in CONTACT_DATA_KEYS]}
+    )
+
+    @model_validator(mode="after")
+    def validate_form(self) -> "NewContactInput":
+        """Require at least one original identity or communication key."""
+        if not self.model_fields_set.intersection(CONTACT_DATA_KEYS):
+            raise ValueError("Contact data is required")
+        return self
+
+
 class ContactLinkInput(InputModel):
-    contact: ContactInput
+    contact: ContactReferenceInput | NewContactInput
     is_primary: bool
     sort: int = Field(default=0, ge=0)
 
-    @model_validator(mode="after")
-    def validate_form(self) -> "ContactLinkInput":
-        """Disallow editing an existing person through a deal request."""
-        fields = self.contact.model_fields_set
-        if self.contact.id is not None and fields != {"id"}:
-            raise ValueError("An existing contact must be referenced by ID only")
-        if self.contact.id is None and not fields.intersection(
-            {"first_name", "last_name", "phones", "emails", "im"}
-        ):
-            raise ValueError("Contact data is required")
-        return self
+
+class CustomFieldsInput(BaseModel):
+    """Known fields are typed; future CRM fields remain valid JSON extensions."""
+
+    model_config = ConfigDict(extra="allow")
+    student_name: str | None = None
+    student_first_name: str | None = None
+    student_last_name: str | None = None
+    student_legal_name: str | None = None
+    payment_enrollment_id: str | None = None
+    payment_tuition_id: str | None = None
+    utm_source: str | None = None
+    utm_campaign: str | None = None
+    children_enrolling: ChildCount | None = None
+    grade: Grade | None = None
+    signed_agreement: FileId | None = None
+    payment_proof: FileId | None = None
+    birth_certificates: list[FileId] = Field(
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+    academic_transcripts: list[FileId] = Field(
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+
+    @field_validator("birth_certificates", "academic_transcripts")
+    @classmethod
+    def validate_file_ids(cls, values: list[int]) -> list[int]:
+        """Reject duplicate references without changing their order."""
+        if len(values) != len(set(values)):
+            raise ValueError("Duplicate file reference")
+        return values
 
 
 class DealFields(InputModel):
     title: str = Field(min_length=1)
     category_id: Literal[1, 2, 3, 4, 5]
     stage_id: str = Field(min_length=1)
-    assigned_by_id: PositiveInt | None = None
-    source_id: str | None = Field(default=None, min_length=1)
-    comments: str | None = None
-    created_at: AwareDatetime | None = None
-    updated_at: AwareDatetime | None = None
-    source_description: str | None = None
-    opportunity: Decimal | None = Field(
-        default=None, ge=0, allow_inf_nan=False, max_digits=14, decimal_places=2
+    assigned_by_id: PositiveInt | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
     )
-    currency_id: CurrencyCode | None = None
+    source_id: str | SkipJsonSchema[None] = Field(
+        default=None, min_length=1, json_schema_extra=omit_null_default
+    )
+    comments: str | None = None
+    created_at: TimestampInput | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
+    )
+    updated_at: TimestampInput | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
+    )
+    source_description: str | None = None
+    opportunity: AmountInput | None = None
+    currency_id: CurrencyCode | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=omit_null_default
+    )
     closed: bool = False
-    contacts: list[ContactLinkInput] = Field(min_length=1)
-    custom_fields: dict[str, Any]
-
-    @field_validator("custom_fields")
-    @classmethod
-    def validate_fields(cls, fields: dict[str, Any]) -> dict[str, Any]:
-        """Validate recognized fields while allowing custom additions."""
-        for key in (
-            *PAYMENT_FIELDS,
-            "student_name",
-            "student_first_name",
-            "student_last_name",
-            "student_legal_name",
-            "utm_source",
-            "utm_campaign",
-        ):
-            if (
-                key in fields
-                and fields[key] is not None
-                and not isinstance(fields[key], str)
-            ):
-                raise ValueError(f"{key} must be a string or null")
-        for key, single in FILE_ROLES.items():
-            if key not in fields:
-                continue
-            value = fields[key]
-            if single:
-                if value is not None and (type(value) is not int or value <= 0):
-                    raise ValueError(f"Invalid file ID: {key}")
-            elif (
-                not isinstance(value, list)
-                or any(type(item) is not int or item <= 0 for item in value)
-                or len(value) != len(set(value))
-            ):
-                raise ValueError(f"Invalid file list: {key}")
-        count = fields.get("children_enrolling")
-        if count is not None and (type(count) is not int or count < 0):
-            raise ValueError("Invalid children_enrolling")
-        grade = fields.get("grade")
-        if grade is not None and grade not in ["K", *(f"G{i}" for i in range(1, 13))]:
-            raise ValueError("Invalid grade")
-        return fields
+    contacts: list[ContactLinkInput] = Field(
+        min_length=1,
+        description="Exactly one primary contact and unique existing contact IDs.",
+        json_schema_extra={
+            "contains": {
+                "properties": {"is_primary": {"const": True}},
+                "required": ["is_primary"],
+            },
+            "minContains": 1,
+            "maxContains": 1,
+        },
+    )
+    custom_fields: CustomFieldsInput
 
     @model_validator(mode="after")
     def validate_links(self) -> Self:
         """Require exactly one primary contact and unique ID references."""
         if sum(link.is_primary for link in self.contacts) != 1:
             raise ValueError("Exactly one primary contact is required")
-        ids = [link.contact.id for link in self.contacts if link.contact.id is not None]
+        ids = [
+            link.contact.id
+            for link in self.contacts
+            if isinstance(link.contact, ContactReferenceInput)
+        ]
         if len(set(ids)) != len(ids):
             raise ValueError("Duplicate contact link")
         return self
 
     def to_deal(self, uid: ScopedId, links: tuple[DealContact, ...]) -> Deal:
         """Materialize the deal and extract payment and document references."""
-        fields = dict(self.custom_fields)
+        fields = self.custom_fields.model_dump(exclude_unset=True)
         payments = tuple(
             PaymentRef(kind=kind, external_id=fields[key].strip())
             for key, kind in PAYMENT_FIELDS.items()
@@ -275,11 +348,11 @@ class DealFields(InputModel):
 
 
 class DealInput(DealFields):
-    id: PositiveInt | None = None
+    id: PositiveInt
 
 
 class ApplicationInput(DealFields):
-    request_id: str = Field(min_length=1)
+    request_id: str = Field(min_length=1, pattern=r"\S")
 
     @model_validator(mode="after")
     def validate_request(self) -> "ApplicationInput":
@@ -295,7 +368,7 @@ class FileInput(InputModel):
     storage_key: str
     mime_type: str
     size: int = Field(ge=0)
-    created_at: AwareDatetime
+    created_at: TimestampInput
 
 
 class InitialState(InputModel):

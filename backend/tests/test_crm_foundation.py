@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from common.database.session import SqlUnitOfWork
 from modules.crm.domain.deal import Deal, DealContact, ScopedId
+from modules.crm.domain.decision import primary_options
 
 
 def make_deal(uid: ScopedId) -> Deal:
@@ -56,6 +57,19 @@ def test_primary_contact_is_required() -> None:
             stage_id="NEW",
             contacts=(),
         )
+
+
+def test_primary_options_reject_cross_region_sales_without_active_enrollment() -> None:
+    run_id = uuid4()
+    us = make_deal(ScopedId(run_id=run_id, value=1001))
+    mena = make_deal(ScopedId(run_id=run_id, value=1002))
+    mena.category_id = 2
+    enrollment = make_deal(ScopedId(run_id=run_id, value=1003))
+    enrollment.category_id = 3
+    assert primary_options([us, mena], mena.uid.value) == []
+    assert primary_options([us, mena, enrollment], enrollment.uid.value) == [enrollment]
+    enrollment.stage_id = "LOST"
+    assert primary_options([us, mena, enrollment], enrollment.uid.value) == []
 
 
 async def test_unit_of_work_commits_or_rolls_back() -> None:

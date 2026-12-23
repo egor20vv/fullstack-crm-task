@@ -12,7 +12,12 @@ from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError
 
 from kernel.domain import IUnitOfWork
-from modules.crm.application.input import ApplicationInput, DealFields, InitialState
+from modules.crm.application.input import (
+    ApplicationInput,
+    ContactReferenceInput,
+    DealFields,
+    InitialState,
+)
 from modules.crm.application.snapshots import describe_history, with_student_identity
 from modules.crm.application.store import (
     CrmStore,
@@ -56,16 +61,12 @@ class CrmService:
             for file in state.files:
                 await self.store.save_file(file)
             for contact in state.contacts:
-                if contact.id is None:
-                    raise ValueError("Initial contact needs ID")
                 await self.store.save_contact(
                     contact.to_contact(
                         ScopedId(run_id=self.store.run_id, value=contact.id)
                     )
                 )
             for deal in state.deals:
-                if deal.id is None:
-                    raise ValueError("Initial deal needs ID")
                 await self.store.save_deal(
                     await self._materialize(
                         deal, ScopedId(run_id=self.store.run_id, value=deal.id)
@@ -75,7 +76,7 @@ class CrmService:
     async def _materialize(self, payload: DealFields, uid: ScopedId) -> Deal:
         links = []
         for link in payload.contacts:
-            if link.contact.id is None:
+            if not isinstance(link.contact, ContactReferenceInput):
                 contact_uid = await self.store.allocate("contacts")
                 await self.store.save_contact(link.contact.to_contact(contact_uid))
                 contact_id = contact_uid.value
@@ -410,9 +411,14 @@ class CrmService:
                 raise ValueError("Invalid participants")
             blocked = self._manual_conflicts(selected)
         stages = await self.store.stage_catalog()
+        distinct_pairs = (
+            await self.store.distinct_pairs([deal.uid.value for deal in selected])
+            if case.status != "RESOLVED"
+            else []
+        )
         eligible = (
             primary_options(selected, case.incoming_id, stages)
-            if len(selected) > 1 and case.status != "RESOLVED"
+            if len(selected) > 1 and case.status != "RESOLVED" and not distinct_pairs
             else []
         )
         primary_reason = (
@@ -425,6 +431,10 @@ class CrmService:
             "status": case.status,
             "incoming_id": incoming_id,
             "allowed_primary_ids": [deal.uid.value for deal in eligible],
+            "distinct_pairs": distinct_pairs,
+            "merge_blocked_reason": "Previously distinguished deals"
+            if distinct_pairs
+            else None,
             "primary_reason": primary_reason,
             "deals": self._snapshot(group),
             "versions": {deal.uid.value: deal.version for deal in group},
@@ -514,6 +524,8 @@ class CrmService:
                     )
                 ):
                     raise ValueError("Invalid primary or participants")
+                if await self.store.any_distinct([deal.uid.value for deal in selected]):
+                    raise ValueError("Previously distinguished deals")
                 eligible = primary_options(selected, case.incoming_id, stages)
                 if primary_id is None and len(eligible) == 1:
                     primary_id = eligible[0].uid.value
@@ -522,8 +534,6 @@ class CrmService:
                 )
                 if primary is None:
                     raise ValueError("Invalid primary for the selected group")
-                if await self.store.any_distinct([deal.uid.value for deal in selected]):
-                    raise ValueError("Previously distinguished deals")
                 values = dict(choices or {})
                 blocked = self._manual_conflicts(selected)
                 if set(values) - set(blocked):

@@ -149,6 +149,14 @@ class CrmStore(ABC):
                 return True
         return False
 
+    async def distinct_pairs(self, deal_ids: list[int]) -> list[tuple[int, int]]:
+        """Return previously distinguished pairs within the selected current roots."""
+        return [
+            (left, right)
+            for left, right in combinations(sorted(set(deal_ids)), 2)
+            if await self.are_distinct(left, right)
+        ]
+
     @abstractmethod
     async def audit(self, event_type: str, payload: dict[str, Any]) -> None:
         """Store an immutable operation event."""

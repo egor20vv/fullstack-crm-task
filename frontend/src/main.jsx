@@ -36,6 +36,8 @@ function choiceLabel(field,value) {
 function ReviewPane({review, participants, primaryId, choices, busy, stale, error, onParticipants, onPrimary, onChoice, onRefresh, onResolve}) {
   const deals = dealList(review?.deals);
   const eligible = review?.allowed_primary_ids || [];
+  const distinctPairs = review?.distinct_pairs || [];
+  const mergeBlocked = Boolean(review?.merge_blocked_reason);
   const conflicts = review?.conflicts || {};
   const allChosen = Object.keys(conflicts).every(field => choices[field] !== undefined && choices[field] !== '');
   return <section className="review-box"><h3>Ручная проверка · актуальные сделки</h3>
@@ -50,9 +52,10 @@ function ReviewPane({review, participants, primaryId, choices, busy, stale, erro
       {deals.length<2 ? <div className="callout">Записи уже относятся к одной актуальной сделке. Повторное объединение не требуется.</div> : <>
         {eligible.length===1?<p><strong>Основная сделка · #{eligible[0]}</strong><br/>{{'Active Enrollment has priority':'Приоритет активной Enrollment','Existing active sales process has priority':'Сохраняется действующий процесс продажи с учётом стадии и даты создания','Only eligible active deal':'Единственная допустимая активная сделка'}[review.primary_reason]}</p>:<label>Основная сделка<select value={primaryId ?? ''} disabled={busy || stale || !eligible.length} onChange={event=>onPrimary(Number(event.target.value))}><option value="">Выберите основную сделку</option>{eligible.map(id=>{const deal=deals.find(item=>item.id===id);return <option value={id} key={id}>#{id} · {deal ? studentLabel(deal) : ''}</option>;})}</select></label>}
         {participants.length<2&&<p>Для объединения выберите ещё одну сделку.</p>}
-        {participants.length>=2&&!eligible.length&&<p>В выбранной группе нет допустимой основной сделки. Измените состав группы.</p>}
-        <DealComparison deals={deals} metadata={review} conflicts={conflicts} choices={choices} onChoice={onChoice} disabled={busy||stale} participants={participants} primaryId={primaryId}/>
-        <div className="actions"><button className="button" disabled={busy||stale} onClick={()=>onResolve(false)}>Это разные сделки</button><button className="button primary" disabled={busy||stale||participants.length<2||!eligible.includes(primaryId)||!allChosen} onClick={()=>onResolve(true)}>Подтвердить объединение</button></div>
+        {mergeBlocked&&<div role="alert" className="error-notice"><span>Нельзя объединить выбранную группу. Ранее были признаны разными сделки {distinctPairs.map(([left,right])=>`#${left} и #${right}`).join(', ')}. Измените состав группы.</span></div>}
+        {participants.length>=2&&!eligible.length&&!mergeBlocked&&<p>В выбранной группе нет допустимой основной сделки. Измените состав группы.</p>}
+        <DealComparison deals={deals} metadata={review} conflicts={conflicts} choices={choices} onChoice={onChoice} disabled={busy||stale||mergeBlocked} participants={participants} primaryId={primaryId}/>
+        <div className="actions"><button className="button" disabled={busy||stale} onClick={()=>onResolve(false)}>Это разные сделки</button><button className="button primary" disabled={busy||stale||mergeBlocked||participants.length<2||!eligible.includes(primaryId)||!allChosen} onClick={()=>onResolve(true)}>Подтвердить объединение</button></div>
         {deals.length>2&&<p className="muted">Решение «разные сделки» относится ко всем кандидатам этой проверки.</p>}
       </>}
     </>}
