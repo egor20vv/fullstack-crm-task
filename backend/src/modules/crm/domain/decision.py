@@ -61,6 +61,8 @@ class Decision:
     historical: tuple[int, ...] = ()
     conflicts: dict[str, list[Any]] = field(default_factory=dict)
     evidence: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    candidate_roles: dict[int, str] = field(default_factory=dict)
+    primary_reason: str | None = None
 
 
 def choose_primary(
@@ -102,6 +104,15 @@ def compatible_group(group: list[Deal], stages: StageCatalog) -> bool:
     )
 
 
+def primary_explanation(primary: Deal, incoming_id: int) -> str:
+    """Explain the established primary selection policy."""
+    if primary.category_id == 3:
+        return "Active Enrollment has priority"
+    if primary.uid.value != incoming_id:
+        return "Existing active sales process has priority"
+    return "Only eligible active deal"
+
+
 def decide(
     incoming: Deal, candidates: list[Candidate], stages: StageCatalog = DEFAULT_STAGES
 ) -> Decision:
@@ -120,6 +131,26 @@ def decide(
         historical: tuple[int, ...] = (),
         blocked: dict[str, list[Any]] | None = None,
     ) -> Decision:
+        included = {deal.uid.value for deal in group or []}
+        roles = {}
+        for candidate in candidates:
+            deal_id = candidate.deal.uid.value
+            facts = evidence[deal_id]
+            if deal_id in included:
+                role = "INCLUDED"
+            elif deal_id in historical:
+                role = "HISTORICAL"
+            elif "student_name:DIFFERENT" in facts:
+                role = "DIFFERENT_STUDENT"
+            elif "pipeline:independent" in facts:
+                role = "INDEPENDENT_PIPELINE"
+            elif candidate.pending:
+                role = "PENDING_REVIEW"
+            elif not active(candidate.deal, stages):
+                role = "INACTIVE"
+            else:
+                role = "EXCLUDED"
+            roles[deal_id] = role
         return Decision(
             outcome,
             reason,
@@ -129,6 +160,8 @@ def decide(
             historical,
             blocked or {},
             evidence,
+            roles,
+            primary_explanation(primary, incoming.uid.value) if primary else None,
         )
 
     incoming_name = student_name(
@@ -253,11 +286,7 @@ def decide(
             group=existing,
             blocked=blocked,
         )
-    primary_reason = (
-        "Active Enrollment has priority"
-        if primary.category_id == 3
-        else "Existing active sales process has priority"
-    )
+    primary_reason = primary_explanation(primary, incoming.uid.value)
     if len(existing) > 1:
         primary_reason += f"; selected stage {primary.stage_id} and creation date {primary.created_at.value.isoformat()}"
     return result(

@@ -22,6 +22,8 @@ class ProcessingResult(BaseModel):
     primary_id: int | None = None
     candidate_ids: tuple[int, ...] = ()
     evidence: dict[int, tuple[str, ...]] = Field(default_factory=dict)
+    candidate_roles: dict[int, str] = Field(default_factory=dict)
+    primary_reason: str | None = None
     conflicts: dict[str, list[Any]] = Field(default_factory=dict)
     review_id: UUID | None = None
     before: dict[int, Any] = Field(default_factory=dict)

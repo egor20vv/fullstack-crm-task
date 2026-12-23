@@ -1,11 +1,32 @@
 """Application kernel tests."""
 
-from typing import Any
+from typing import Any, cast
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
 from kernel.application.cqrs import Command, Event, IHandler, Query
 from kernel.application.mediator import HandlerRegistry, Mediator, handles
+from modules.runs.application.execution import GetRunItems, GetRunItemsHandler
+from modules.runs.domain.repository import IRunRepository
+
+
+async def test_history_projects_names_from_original_saved_snapshots():
+    original = {"title": "Student: Ray Sam", "comments": None, "custom_fields": {}}
+    delivery = {
+        "result": {"outcome": "AUTO_MERGED", "before": {"1011": original}, "after": {}}
+    }
+    repository = AsyncMock(spec=IRunRepository)
+    repository.items.return_value = [delivery]
+    result = await GetRunItemsHandler(cast(IRunRepository, repository)).handle(
+        GetRunItems(run_id=uuid4())
+    )
+    projected = result[0]["result"]["before"]["1011"]
+    assert projected["student_identity"]["value"] == "Ray Sam"
+    assert projected["student_identity"]["source"] == "title"
+    assert result[0]["result"]["outcome"] == "AUTO_MERGED"
+    assert "student_identity" not in original
 
 
 class PingQuery(Query[str]):

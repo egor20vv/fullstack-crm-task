@@ -20,6 +20,7 @@ from kernel.application import (
 from kernel.domain import DateTime, IUnitOfWork
 from modules.crm.application.input import InitialState
 from modules.crm.application.service import CrmServiceFactory
+from modules.crm.application.snapshots import describe_history
 from modules.runs.domain.repository import IRunRepository
 from modules.runs.domain.run import Run, RunStatus
 
@@ -160,9 +161,15 @@ class GetRunItemsHandler(IHandler[GetRunItems, list[dict[str, Any]]]):
 
     async def handle(self, request: GetRunItems) -> list[dict[str, Any]]:
         """Read delivery history."""
-        return await self._repository.items(
+        rows = await self._repository.items(
             request.run_id, request.limit, request.after_ordinal
         )
+        return [
+            {**row, "result": describe_history(row["result"])}
+            if row.get("result")
+            else row
+            for row in rows
+        ]
 
 
 class ListRuns(Query[list[Run]]):

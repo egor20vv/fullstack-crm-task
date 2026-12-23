@@ -15,6 +15,13 @@ test('Доставки загружаются по курсору до конц�
   assert.equal(called[1],`/api/runs/run/items?limit=${pageSize}&after_ordinal=${pageSize-1}`);
 });
 
+test('Промежуточный опрос получает только новые доставки',async context=>{
+  const called=[];
+  context.mock.method(globalThis,'fetch',async url=>{called.push(url);return jsonResponse([{ordinal:8}]);});
+  assert.deepEqual(await api.listItems('run',7),[{ordinal:8}]);
+  assert.equal(called[0],`/api/runs/run/items?limit=${pageSize}&after_ordinal=7`);
+});
+
 test('Запуск возвращает ID для опроса прогресса, данные сделки читаются по ID запуска',async context=>{
   const called=[];
   context.mock.method(globalThis,'fetch',async (url,options)=>{called.push({url,options});return jsonResponse({uid:'run',status:'QUEUED'});});

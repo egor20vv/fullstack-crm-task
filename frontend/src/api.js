@@ -28,9 +28,8 @@ export const api = {
   getRun: id => request(`/runs/${id}`),
   startRun: payload => request('/runs?wait=false', { method: 'POST', body: JSON.stringify(payload) }),
   dealDetails: (runId, dealId) => request(`/runs/${runId}/deals/${dealId}/details`),
-  async listItems(runId) {
+  async listItems(runId, after = undefined) {
     const items = [];
-    let after;
     while (true) {
       const page = await request(`/runs/${runId}/items?limit=${PAGE_SIZE}${after === undefined ? '' : `&after_ordinal=${after}`}`);
       items.push(...page);

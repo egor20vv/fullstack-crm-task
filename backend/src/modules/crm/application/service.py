@@ -13,6 +13,7 @@ from sqlalchemy.exc import DBAPIError
 
 from kernel.domain import IUnitOfWork
 from modules.crm.application.input import ApplicationInput, DealFields, InitialState
+from modules.crm.application.snapshots import describe_history, with_student_identity
 from modules.crm.application.store import (
     CrmStore,
     ProcessingResult,
@@ -20,7 +21,12 @@ from modules.crm.application.store import (
     StoredRequest,
 )
 from modules.crm.domain.deal import Deal, DealContact, ScopedId
-from modules.crm.domain.decision import Outcome, decide, primary_options
+from modules.crm.domain.decision import (
+    Outcome,
+    decide,
+    primary_explanation,
+    primary_options,
+)
 from modules.crm.domain.merge import manual_conflict_options, merge_into
 from modules.crm.domain.names import NameMatch, compare_names, student_name
 
@@ -90,7 +96,10 @@ class CrmService:
 
     @staticmethod
     def _snapshot(deals: list[Deal]) -> dict[int, Any]:
-        return {deal.uid.value: deal.model_dump(mode="json") for deal in deals}
+        return {
+            deal.uid.value: with_student_identity(deal.model_dump(mode="json"))
+            for deal in deals
+        }
 
     async def _merge(
         self,
@@ -259,6 +268,8 @@ class CrmService:
             primary_id=decision.primary_id,
             candidate_ids=decision.candidates,
             evidence=decision.evidence,
+            candidate_roles=decision.candidate_roles,
+            primary_reason=decision.primary_reason,
             conflicts=decision.conflicts,
             review_id=review_id,
             before=before,
@@ -288,7 +299,15 @@ class CrmService:
             raise ValueError("Deal not found")
         current = await self._current(deal_id)
         historical = await self.store.historical_deals(current.uid.value)
-        group = [deal, current, *historical]
+        metadata = await self._metadata([deal, current, *historical])
+        return {
+            "deal": with_student_identity(deal.model_dump(mode="json")),
+            "current": with_student_identity(current.model_dump(mode="json")),
+            "historical": self._snapshot(historical),
+            **metadata,
+        }
+
+    async def _metadata(self, group: list[Deal]) -> dict[str, Any]:
         contact_ids = {link.contact_id for item in group for link in item.contacts}
         file_ids = {ref.file_id for item in group for ref in item.files}
         contacts = {
@@ -301,13 +320,7 @@ class CrmService:
             for key in sorted(file_ids)
             if (document := await self.store.get_file(key)) is not None
         }
-        return {
-            "deal": deal.model_dump(mode="json"),
-            "current": current.model_dump(mode="json"),
-            "historical": self._snapshot(historical),
-            "contacts": contacts,
-            "files": files,
-        }
+        return {"contacts": contacts, "files": files}
 
     async def _comparison(
         self, case: ReviewCase
@@ -402,17 +415,11 @@ class CrmService:
             if len(selected) > 1 and case.status != "RESOLVED"
             else []
         )
-        if len(eligible) == 1:
-            primary = eligible[0]
-            primary_reason = (
-                "Active Enrollment has priority"
-                if primary.category_id == 3
-                else "Existing active sales process has priority"
-                if primary.uid.value != case.incoming_id
-                else "Only eligible active deal"
-            )
-        else:
-            primary_reason = None
+        primary_reason = (
+            primary_explanation(eligible[0], case.incoming_id)
+            if len(eligible) == 1
+            else None
+        )
         return {
             "review_id": str(case.id),
             "status": case.status,
@@ -422,7 +429,10 @@ class CrmService:
             "deals": self._snapshot(group),
             "versions": {deal.uid.value: deal.version for deal in group},
             "conflicts": blocked,
-            "resolution": case.resolution,
+            "resolution": describe_history(case.resolution)
+            if case.resolution
+            else None,
+            **await self._metadata(group),
         }
 
     async def resolve(

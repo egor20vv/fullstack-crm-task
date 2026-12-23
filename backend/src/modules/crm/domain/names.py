@@ -57,6 +57,7 @@ class StudentName:
     value: str | None
     conflict: bool = False
     alternatives: tuple[str, ...] = ()
+    source: str | None = None
 
 
 _NAME_LABEL = re.compile(r"(?i)\bstudent\s*(?:name\s*)?:\s*([^;\n]+)")
@@ -96,11 +97,14 @@ def student_name(
         compatible = all(
             not (normalize(value) - normalize(longest)) for value in structured
         )
-        return StudentName(longest, not compatible, tuple(structured))
+        return StudentName(longest, not compatible, tuple(structured), "structured")
     extracted: list[str] = []
+    sources: list[str] = []
     ambiguous = False
-    for text in (title, comments or ""):
+    for source, text in (("title", title), ("comments", comments or "")):
         for match in _NAME_LABEL.finditer(text):
+            if source not in sources:
+                sources.append(source)
             value = match.group(1).strip()
             if (
                 not value
@@ -111,9 +115,10 @@ def student_name(
                 ambiguous = True
             else:
                 extracted.append(value)
+    origin = "+".join(sources) or None
     if not extracted:
-        return StudentName(None, ambiguous)
+        return StudentName(None, ambiguous, source=origin)
     conflict = ambiguous or any(
         normalize(value) != normalize(extracted[0]) for value in extracted[1:]
     )
-    return StudentName(extracted[0], conflict, tuple(extracted))
+    return StudentName(extracted[0], conflict, tuple(extracted), origin)

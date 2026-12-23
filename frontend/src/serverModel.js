@@ -22,8 +22,38 @@ export function dealList(snapshot) {
 }
 
 export function studentLabel(deal) {
+  if(deal.student_identity)return deal.student_identity.value || 'Имя не определено';
   const fields = deal.custom_fields || {};
   return fields.student_name || fields.student_legal_name || [fields.student_first_name, fields.student_last_name].filter(Boolean).join(' ') || 'Имя не указано';
+}
+
+export function identitySource(deal) {
+  const identity=deal.student_identity;
+  if(!identity)return '';
+  const source={structured:'Структурированные поля',title:'Название сделки',comments:'Комментарий','title+comments':'Название и комментарий'}[identity.source];
+  return [source,identity.conflict?'Противоречивое имя':null].filter(Boolean).join(' · ');
+}
+
+export function evidencePresentation(value) {
+  const [kind,...parts]=value.split(':');
+  const detail=parts.join(':');
+  const labels={contact_id:'Контакт',PHONE:'Телефон',EMAIL:'Email',IM:'Мессенджер',payment:'Платёж',stage:'Стадия',student_name:'Сравнение имени',pipeline:'Воронка'};
+  const names={MATCH:'совпадает',REVIEW:'неоднозначно',DIFFERENT:'различается',CONFLICT:'противоречие',independent:'независимая'};
+  const tone=kind==='student_name'?{MATCH:'match',REVIEW:'warning',DIFFERENT:'different',CONFLICT:'warning'}[detail]||'neutral':kind==='pipeline'?'different':kind==='stage'?'neutral':kind==='IM'?'warning':'match';
+  return {text:`${labels[kind]||kind}: ${names[detail]||detail}`,tone};
+}
+
+export function candidateLabel(item,id) {
+  const role=item.candidateRoles?.[id];
+  const outcome=item.outcome==='repeated'?(item.originalOutcome||item.outcome):item.outcome;
+  if(role==='INCLUDED')return outcome==='merged'?(id===item.primaryId?'Основная сделка':'Объединена'):'Участник ручной проверки';
+  const labels={HISTORICAL:'Историческая связь',DIFFERENT_STUDENT:'Другой ученик',INDEPENDENT_PIPELINE:'Независимая воронка',PENDING_REVIEW:'Осталась на отдельной проверке',INACTIVE:'Неактивная сделка',EXCLUDED:'Не включена в объединение'};
+  if(role)return labels[role]||role;
+  const evidence=item.evidence?.[id]||[];
+  if(evidence.includes('student_name:DIFFERENT'))return labels.DIFFERENT_STUDENT;
+  if(evidence.includes('pipeline:independent'))return labels.INDEPENDENT_PIPELINE;
+  if(outcome==='merged'&&item.after.some(deal=>deal.id===id))return id===item.primaryId?'Основная сделка':'Объединена';
+  return 'Найденный кандидат';
 }
 
 function reasonText(reason = '') {
@@ -39,6 +69,9 @@ function reasonText(reason = '') {
     'Primary deal is ambiguous': 'Неоднозначный выбор основной сделки',
     'Previously distinguished deals': 'Сделки раньше были признаны разными',
     'Independent sales pipelines require active Enrollment': 'Региональные продажи могут объединяться только с активной Enrollment',
+    'Active Enrollment has priority': 'Приоритет активной Enrollment',
+    'Existing active sales process has priority': 'Сохраняется действующий процесс продажи с учётом стадии и даты создания',
+    'Only eligible active deal': 'Единственная допустимая активная сделка',
     'Request ID already used with a different body': 'ID запроса уже использован для другого тела',
     'Database transaction failed': 'Транзакция базы данных завершилась ошибкой',
   };
@@ -60,12 +93,14 @@ export function parseItem(item) {
     id: `${item.run_id}:${item.ordinal}`, ordinal: item.ordinal,
     scenario: item.scenario || 'Заявка', request: item.body,
     outcome: outcomes[item.outcome || result.outcome] || 'error',
+    originalOutcome: outcomes[result.original_outcome],
     reason: reasonText(result.reason), originalReason: result.reason,
-    incomingId: result.incoming_id, primaryId: result.primary_id,
+    incomingId: result.incoming_id, primaryId: result.primary_id, primaryReason: result.primary_reason?reasonText(result.primary_reason):null,
     matches: before.filter(deal => candidateIds.includes(deal.id)),
-    candidateIds, evidence: result.evidence || {}, before, after,
+    candidateIds, evidence: result.evidence || {}, candidateRoles: result.candidate_roles || {}, before, after,
     reviewId: result.review_id, conflicts: result.conflicts || {},
     errorCode: result.error_code,
+    startedAt:item.started_at,finishedAt:item.finished_at,
     duration: item.started_at && item.finished_at ? Math.max(0, new Date(item.finished_at) - new Date(item.started_at)) : null,
   };
 }

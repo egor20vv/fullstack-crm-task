@@ -11,7 +11,7 @@ from memory_crm import MemoryStore
 from modules.crm.application.input import InitialState
 from modules.crm.application.service import CrmService, StaleComparison
 from modules.crm.domain.decision import Outcome
-from modules.crm.domain.names import NameMatch, compare_names
+from modules.crm.domain.names import NameMatch, compare_names, student_name
 
 
 MOCK = json.loads(
@@ -83,6 +83,26 @@ async def test_all_mock_requests_in_order():
     assert len(store.deals) == len(MOCK["initial_state"]["deals"]) + 17
     assert results[15].review_id is not None
     comparison = await service.comparison(results[15].review_id)
+    assert results[1].candidate_roles[1001] == "DIFFERENT_STUDENT"
+    assert results[4].candidate_roles[1003] == "HISTORICAL"
+    assert results[5].candidate_roles[1004] == "INCLUDED"
+    assert results[6].candidate_roles[1006] == "INDEPENDENT_PIPELINE"
+    assert (
+        results[10].before[results[10].incoming_id]["student_identity"]["value"]
+        == "Ray Sam"
+    )
+    assert (
+        results[10].before[results[10].incoming_id]["student_identity"]["source"]
+        == "title"
+    )
+    assert (
+        results[11].before[results[11].incoming_id]["student_identity"]["source"]
+        == "comments"
+    )
+    assert results[15].candidate_roles[results[1].incoming_id] == "DIFFERENT_STUDENT"
+    assert comparison["files"][501]["name"] == "contract.pdf"
+    assert comparison["files"][502]["name"] == "contract.pdf"
+    assert comparison["contacts"][102]["communications"]
     await service.resolve(
         results[15].review_id,
         "res-16",
@@ -288,6 +308,25 @@ async def test_missing_grade_does_not_resolve_old_candidate_conflict():
 )
 def test_names(a, b, expected):
     assert compare_names(a, b) == NameMatch(expected)
+
+
+def test_student_identity_reports_source_without_changing_name_precedence():
+    structured = student_name(
+        {"student_name": "John Smith"}, "Student: Emma Smith", "Student: Maya Wood"
+    )
+    assert (structured.value, structured.source, structured.conflict) == (
+        "John Smith",
+        "structured",
+        False,
+    )
+    both = student_name({}, "Student: John Smith", "Student name: John Smith")
+    assert (both.value, both.source, both.conflict) == (
+        "John Smith",
+        "title+comments",
+        False,
+    )
+    conflict = student_name({}, "Student: John Smith", "Student: Emma Smith")
+    assert conflict.conflict and conflict.alternatives == ("John Smith", "Emma Smith")
 
 
 async def test_replay_conflict_and_invalid_file_atomicity():

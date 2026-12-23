@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dealList, defaultParticipants, makeChoices, parseItem, parseRun, withReview } from './serverModel.js';
+import { candidateLabel, dealList, defaultParticipants, evidencePresentation, identitySource, makeChoices, parseItem, parseRun, studentLabel, withReview } from './serverModel.js';
 import { displayStatus } from './resultStatus.js';
 
 const deal = id => ({ uid:{run_id:'r',value:id}, custom_fields:{student_name:'John Smith'}, contacts:[{contact_id:101,is_primary:true}], files:[{file_id:501,role:'signed_agreement',is_current:true}], version:1 });
+
+test('Имя из комментария и причины исключения отображаются из серверного результата',()=>{
+  const source={...deal(1), custom_fields:{},student_identity:{value:'Maya Wood',source:'comments',conflict:false}};
+  assert.equal(studentLabel(source),'Maya Wood');
+  assert.equal(identitySource(source),'Комментарий');
+  assert.equal(evidencePresentation('student_name:DIFFERENT').tone,'different');
+  assert.equal(evidencePresentation('student_name:REVIEW').tone,'warning');
+  assert.equal(candidateLabel({candidateRoles:{1:'INDEPENDENT_PIPELINE'}},1),'Независимая воронка');
+});
 
 test('Результат сервера сохраняет исходный статус, группу и нормализованные ссылки',()=>{
   const item=parseItem({run_id:'r',ordinal:15,scenario:'req-16',outcome:'REVIEW_REQUIRED',body:{request_id:'req-16'},result:{reason:'Field conflict',primary_id:1001,incoming_id:1031,candidate_ids:[1001],before:{1001:deal(1001),1031:deal(1031)},after:{1031:deal(1031)},review_id:'review',evidence:{1001:['contact_id:101']}}});
