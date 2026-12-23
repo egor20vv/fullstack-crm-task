@@ -4,8 +4,8 @@ import {displayStatus} from './resultStatus.js';
 test('Ручные решения меняют только отображаемый статус, сохраняя первоначальный вердикт',()=>{
   const pending={outcome:'review'};
   assert.equal(displayStatus(pending),'review');
-  for(const [type,expected] of [['Подтверждено объединение','manual_merged'],['Сделки признаны разными','distinct']]){
-    const result={...pending,resolution:{type}};
+  for(const [action,expected] of [['merge','manual_merged'],['distinct','distinct']]){
+    const result={...pending,resolution:{action}};
     assert.equal(displayStatus(result),expected);
     assert.equal(result.outcome,'review');
     assert.equal(displayStatus(JSON.parse(JSON.stringify(result))),expected);

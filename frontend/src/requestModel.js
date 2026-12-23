@@ -1,9 +1,13 @@
 // Validator for the JSON Schema keywords used by the supplied fixtures.
 export function validateRequest(body,dealSchema,contactSchema){
   const errors=[];
+  const contactContract=structuredClone(contactSchema);
+  for(const key of ['phones','emails','im']){
+    contactContract.properties[key].items.properties.provider={type:['string','null']};
+  }
   const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
   function check(value,schema,path,output){
-    if(schema.$ref){check(value,contactSchema,path,output);return;}
+    if(schema.$ref){check(value,contactContract,path,output);return;}
     const types=Array.isArray(schema.type)?schema.type:schema.type?[schema.type]:[];
     if(types.length&&!types.some(t=>t==='null'?value===null:t==='object'?object(value):t==='array'?Array.isArray(value):t==='integer'?Number.isInteger(value):t==='number'?typeof value==='number'&&Number.isFinite(value):typeof value===t)){output.push(`${path}: неверный тип`);return;}
     if(schema.enum&&!schema.enum.includes(value))output.push(`${path}: недопустимое значение`);
@@ -29,12 +33,15 @@ export function validateRequest(body,dealSchema,contactSchema){
   if(!object(body))return ['Тело заявки должно быть объектом'];
   if(typeof body.request_id!=='string'||!body.request_id.trim())errors.push('request_id: обязательная непустая строка');
   const {request_id,...deal}=body;
-  check(deal,dealSchema,'Заявка',errors);
+  check(deal,{...dealSchema,required:dealSchema.required.filter(key=>key!=='created_at')},'Заявка',errors);
+  if(Object.hasOwn(deal,'id'))errors.push('id: идентификатор сделки назначает сервер');
   if(Array.isArray(body.contacts)){
     if(body.contacts.filter(x=>x?.is_primary===true).length!==1)errors.push('Должен быть ровно один основной контакт');
+    const ids=body.contacts.map(link=>link?.contact?.id).filter(id=>id!==undefined);
+    if(new Set(ids).size!==ids.length)errors.push('Контакт нельзя связать со сделкой дважды');
     body.contacts.forEach((link,i)=>{
       const c=link?.contact;
-      if(object(c)&&!c.id&&!['first_name','last_name'].some(k=>typeof c[k]==='string'&&c[k].trim())&&!['phones','emails','im'].some(k=>Array.isArray(c[k])&&c[k].some(x=>typeof x?.value==='string'&&x.value.trim())))errors.push(`Контакт ${i+1}: укажите имя или способ связи`);
+      if(object(c)&&Object.hasOwn(c,'id')&&Object.keys(c).length!==1)errors.push(`Контакт ${i+1}: ссылка на существующий контакт должна содержать только id`);
     });
   }
   return errors;

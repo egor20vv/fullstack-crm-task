@@ -1,107 +1,203 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import mock from '../../raw_task/mock.json';
-import { createState, processRequest, clone, outcomes, documents } from './demo';
-import './styles.css';
-import {displayStatus,displayOutcomes} from './resultStatus';
-import { comparison, isStale, resolveReview, fieldValue } from './review';
-import { scenarioCatalog } from './scenarios';
-const catalog = scenarioCatalog(mock);
-const allEntries = [...mock.requests, ...catalog.at(-1).entries];
+import mock from '../../docs/raw_task/mock.json';
+import { api, pageSize } from './api';
+import { conflictLabels, dealList, defaultParticipants, fileRoles, makeChoices, parseItem, parseRun, pipelineNames, studentLabel, withReview } from './serverModel';
+import { displayStatus, displayOutcomes, outcomes } from './resultStatus';
 import { CreateRequest, RequestView } from './RequestForm';
+import './styles.css';
 
-const storageKey = 'kontur.crm.demo.runs.v1';
-const date = value => new Date(value).toLocaleString('ru-RU', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+const catalog = mock.requests.map((entry, index) => ({...entry, entries: index === mock.requests.length - 1 ? [mock.requests[0], entry] : [entry]}));
+const date = value => value ? new Date(value).toLocaleString('ru-RU', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '—';
+const duration = value => value == null ? '—' : `${(value / 1000).toFixed(1)} с`;
 const label = value => value === undefined ? 'Не передано' : value === null ? 'null' : value === '' ? 'Пустая строка' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+const errorText = error => Array.isArray(error.detail) ? error.detail.map(item => `${item.loc?.join('.')}: ${item.msg}`).join('; ') : error.message;
+const groups = [['all','Все'],['review','На проверку'],['merged','Автообъединения'],['manual_merged','Объединено вручную'],['distinct','Разные сделки'],['resolved','Проверка закрыта'],['created','Новые'],['error','Ошибки'],['repeated','Повторы']];
+
 function Badge({value}) { return <span className={`badge ${value}`}>{displayOutcomes[value] || value}</span>; }
 function Json({value}) { return <pre>{JSON.stringify(value, null, 2)}</pre>; }
-function App() {
-  const [runs, setRuns] = useState(() => { try { const data = JSON.parse(localStorage.getItem(storageKey) || '[]'); return Array.isArray(data) ? data : []; } catch { return []; } });
-  const [activeId, setActiveId] = useState(null);
-  const [page, setPage] = useState('workspace');
-  const [filter, setFilter] = useState('all');
-  const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(null);
-  const [detail, setDetail] = useState(null);
-  const [tab, setTab] = useState('decision');
-  const [creating, setCreating] = useState(false);
-  const [preview, setPreview] = useState(null);
-  const [error, setError] = useState('');
-  const [choices, setChoices] = useState({});
-  const [review, setReview] = useState(null);
-  const [stale, setStale] = useState(false);
-  const run = runs.find(x => x.id === activeId) || runs[0];
-  const selected = run?.results.find(x => x.id === detail);
-  function persist(next) { setRuns(next); try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { setError('Не удалось сохранить историю: хранилище браузера заполнено. Текущие результаты доступны до обновления страницы.'); } }
-  async function execute(entries, title) {
-    setBusy(true); setError(''); setPage('workspace'); setFilter('all'); setQuery(''); setDetail(null);
-    const startedAt = new Date().toISOString(); const id = crypto.randomUUID(); const results = []; const state = createState(mock.initial_state);
-    setProgress({ done:0, total:entries.length });
-    try {
-      for (const entry of entries) {
-        await new Promise(resolve => setTimeout(resolve, 85));
-        try { const result=processRequest(entry,state); if(result.outcome==='review') result.comparison=comparison(state,result); results.push(result); } catch (e) { results.push({ id:crypto.randomUUID(), scenario:entry.scenario, request:entry.body, outcome:'error', reason:e.message, duration:0, matches:[], before:[], after:[], evidence:[], conflicts:[] }); }
-        setProgress({ done:results.length, total:entries.length });
-      }
-      persist([{ id, title, startedAt, duration:Date.now()-Date.parse(startedAt), results, state, actions:[] }, ...runs]); setActiveId(id);
-    } finally { setBusy(false); setProgress(null); }
-  }
-  function single(index) { execute(catalog[index].entries, catalog[index].scenario); }
-  function open(id) {
-    const result=run.results.find(x=>x.id===id);
-    setDetail(id);setTab('decision');setChoices({});setError('');
-    const snapshot=result.comparison || (run.state ? comparison(run.state,result) : null);
-    setReview(snapshot);setStale(result.outcome==='review'&&run.state&&isStale(run.state,snapshot));
-  }
-  function refreshReview(targetId) {
-    const snapshot=comparison(run.state,selected,targetId || review?.target.id);
-    setReview(snapshot);setStale(false);setChoices({});setError('');
-  }
-  function resolve(merge) {
-    if(!selected || selected.resolution || !run.state) return;
-    const response=resolveReview(run.state,selected,review,choices,merge);
-    if(response.status==='stale'){setStale(true);setChoices({});setError('Данные изменились. Обновите сравнение и подтвердите решение заново.');return;}
-    if(response.status==='invalid'){setError('Выберите значения всех конфликтующих полей.');return;}
-    if(response.status!=='ok'){setError('Эти сделки уже объединены или проверка закрыта.');return;}
-    const action=response.action;
-    persist(runs.map(r=>r.id!==run.id?r:{...r,state:response.state,actions:[...r.actions,action],results:r.results.map(x=>x.id===selected.id?{...x,resolution:action}:x)}));
-    setError('');
-  }
-  const counts = Object.fromEntries(Object.keys(displayOutcomes).map(k => [k,run?.results.filter(x => displayStatus(x) === k).length || 0]));
-  const visible = run?.results.filter(x => (filter === 'all' || displayStatus(x) === filter) && `${x.scenario} ${x.request?.request_id || ''}`.toLowerCase().includes(query.toLowerCase())) || [];
-  return <div className="shell">
-    <aside><a className="brand" href="#" onClick={e=>{e.preventDefault();setPage('workspace');}}><span className="brand-icon">к</span>контур<span className="brand-dot">.</span></a><div className="workspace-label">LEGACY SCHOOL <span>CRM</span></div><nav>{[['workspace','▦','Обзор запусков'],['scenarios','▷','Сценарии'],['history','◷','История']].map(([key,icon,title])=><button key={key} className={page===key?'nav active':'nav'} onClick={()=>setPage(key)}><span>{icon}</span>{title}{key==='scenarios'&&<small>{catalog.length}</small>}</button>)}</nav><div className="sidebar-bottom"><span className="avatar">LS</span><div>Legacy School<small>Контроль качества данных</small></div></div></aside>
-    <div className="main"><header><div>Рабочее пространство <span>/</span> <strong>Контроль дубликатов</strong></div><span className="environment"><i/>Локальный прототип</span></header>
-    <main><div className="page-heading"><div className="eyebrow">КАЧЕСТВО ДАННЫХ</div><div className="heading-row"><div><h1>{page==='history'?'История запусков':page==='scenarios'?'Сценарии проверки':'Контроль дубликатов'}</h1><p>Каждая заявка — на своём месте. Каждое решение — с объяснением.</p></div><div className="actions"><button className="button" disabled={busy} onClick={()=>{setError('');setCreating(true);}}>＋ Добавить</button><button className="button primary" disabled={busy} onClick={()=>execute(allEntries,'Все сценарии')}>{busy?'Выполняется…':'▷ Запустить все'} <span>{allEntries.length}</span></button></div></div></div>
-    <div className="demo-notice"><span>DEMO</span> Реальные тестовые данные · предварительные правила · история в этом браузере. API и PostgreSQL пока не подключены.</div>
-    {error&&<div role="alert" className="error-notice">{error}<button aria-label="Закрыть сообщение" onClick={()=>setError('')}>×</button></div>}
-    {progress&&<div className="progress-panel" role="status">Обработка заявок <strong>{progress.done} из {progress.total}</strong><progress value={progress.done} max={progress.total}/></div>}
-    {page==='workspace'&&<>
-      <section className="panel"><div className="panel-title"><div><h2>Результаты обработки <span className="count">{run?.results.length||0}</span></h2><p>{run?`${run.title} · ${date(run.startedAt)} · ${(run.duration/1000).toFixed(1)} с`:'Запустите сценарии, чтобы увидеть решения системы'}</p></div><span className="repeat-note">Повторные доставки: <b>{counts.repeated}</b></span></div><div className="toolbar"><div className="filters">{[['all','Все'],['review','На проверку'],['merged','Автообъединения'],['manual_merged','Объединено вручную'],['distinct','Разные сделки'],['created','Новые'],['error','Ошибки'],['repeated','Повторы']].map(([key,title])=><button key={key} className={filter===key?'chip chosen':'chip'} onClick={()=>setFilter(key)}>{title} <span className="count">{key==='all'?run?.results.length||0:counts[key]}</span></button>)}</div><input aria-label="Поиск сценария" placeholder="⌕  Найти сценарий или ID" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="table-wrap"><table><thead><tr><th>СЦЕНАРИЙ</th><th>РЕЗУЛЬТАТ</th><th>СДЕЛКИ</th><th>ПРИЧИНА РЕШЕНИЯ</th><th>ВРЕМЯ</th><th/></tr></thead><tbody>{visible.map(x=><tr key={x.id}><td><button className="row-link" onClick={()=>open(x.id)}>{x.scenario}</button><small className="mono">{x.request?.request_id || 'Без ID'}</small></td><td><Badge value={displayStatus(x)}/>{x.resolution&&<small className="resolved">Исходно: {outcomes[x.outcome]}</small>}</td><td className="mono">{[...new Set([x.primaryId,x.incomingId].filter(Boolean))].map(id=><span className="deal-id" key={id}>#{id}</span>)}</td><td className="reason">{x.reason}</td><td className="mono muted">{x.duration} мс</td><td><button className="icon-button" aria-label={`Открыть ${x.scenario}`} onClick={()=>open(x.id)}>↗</button></td></tr>)}</tbody></table></div>{!visible.length&&<div className="empty"><span>◎</span><h3>{run?'Совпадений с фильтром нет':'Готово к первому запуску'}</h3><p>{run?'Измените фильтр или поисковый запрос.':'Сценарии проверят контакты, платежи, документы и повторные заявки.'}</p>{!run&&<button className="button" disabled={busy} onClick={()=>setPage('scenarios')}>Посмотреть сценарии →</button>}</div>}<div className="panel-footer"><span>Первоначально направлено на проверку: {run?.results.filter(x=>x.outcome==='review').length||0}. Осталось: {counts.review}. Исходные решения сохранены.</span><span>Источник: mock.json</span></div></section>
-      <div className="info-grid"><div><span className="info-icon">⇄</span><h3>Одна семья ≠ один ученик</h3><p>Совпадение контактов помогает найти кандидатов, но не доказывает дублирование сделки.</p></div><div><span className="info-icon">◷</span><h3>Каждый запуск независим</h3><p>Новая копия исходных данных. Предыдущие результаты остаются в истории браузера.</p></div><div><span className="info-icon">◈</span><h3>Сомнения видны сразу</h3><p>Конфликтующие значения доступны для сравнения и ручного решения.</p></div></div>
-    </>}
-    {page==='scenarios'&&<section className="panel"><div className="panel-title"><div><h2>Библиотека сценариев <span className="count">{catalog.length}</span></h2><p>Каждый одиночный запуск начинается с initial_state. Повтор первой заявки запускается вместе с оригиналом.</p></div></div><div className="scenario-grid">{catalog.map((entry,index)=><article className="scenario" key={index}><div><span className="scenario-number">{String(index+1).padStart(2,'0')}</span><span className="mono muted">{entry.body.request_id}</span></div><h3>{entry.scenario}</h3><p>{entry.help || entry.body.custom_fields.student_name || 'Имя в поле не указано'}</p><div className="actions"><button className="button" onClick={()=>setPreview(index)}>Просмотреть</button><button className="button" disabled={busy} onClick={()=>single(index)}>▷ Запустить сценарий</button></div></article>)}</div></section>}
-    {page==='history'&&<section className="panel"><div className="panel-title"><div><h2>Сохранённые запуски <span className="count">{runs.length}</span></h2><p>Локальная история этого браузера. Очистка данных сайта удалит её.</p></div></div>{!runs.length?<div className="empty"><h3>История пока пуста</h3><p>Запустите один сценарий или весь набор.</p></div>:runs.map(r=><button key={r.id} className="history-row" onClick={()=>{setActiveId(r.id);setPage('workspace');setFilter('all');setQuery('');}}><span className="history-icon">◷</span><div><strong>{r.title}</strong><small>{date(r.startedAt)} · {(r.duration/1000).toFixed(1)} с · {r.results.length} запросов · {r.actions.length} ручных действий</small></div><div className="history-badges">{Object.keys(displayOutcomes).filter(k=>r.results.some(x=>displayStatus(x)===k)).map(k=><span key={k}><Badge value={k}/> {r.results.filter(x=>displayStatus(x)===k).length}</span>)}</div><span>→</span></button>)}</section>}
-    <footer>КОНТУР / LEGACY SCHOOL<span>Модуль контроля дубликатов · 0.1</span></footer></main></div>
-    {selected&&<div className="overlay" onClick={()=>setDetail(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Подробности решения" onClick={e=>e.stopPropagation()}><div className="panel-title"><div><div className="eyebrow">{selected.request?.request_id}</div><h2>{selected.scenario}</h2></div><button autoFocus className="icon-button" aria-label="Закрыть" onClick={()=>setDetail(null)}>×</button></div><div className="detail-tabs">{[['decision','Решение'],['request','Запрос'],['data','До и после'],['files','Контакты и файлы'],['audit','История']].map(([key,title])=><button key={key} className={tab===key?'chip chosen':'chip'} onClick={()=>setTab(key)}>{title}</button>)}</div><div className="detail-content">
-    {tab==='decision'&&<><Badge value={displayStatus(selected)}/>{selected.resolution&&<p>Первоначальное решение: {outcomes[selected.outcome]}</p>}<h3>{selected.reason}</h3>{selected.evidence.map((x,i)=><p key={i}>✓ {x}</p>)}<div className="callout"><strong>Выбор основной сделки</strong><p>{selected.selection || 'Основная существующая сделка не выбрана. При неоднозначности требуется ручное решение.'}</p></div><h3>Найденные кандидаты ({selected.matches.length})</h3>{selected.matches.map(d=><div className="candidate" key={d.id}><strong>#{d.id} · {d.custom_fields.student_name}</strong><span>Воронка {d.category_id} · {d.stage_id} · менеджер {d.assigned_by_id}</span></div>)}
-    {selected.outcome==='review'&&!selected.resolution&&<div className="review-box"><h3>Ручная проверка · актуальные сделки</h3><p>Демонстрация серверного контракта: версии проверяются перед применением. Исходные снимки запуска остаются неизменными.</p>
-      {!run.state?<p>Для старого запуска нет состояния сделок. Запустите сценарий заново.</p>:<>
-      {stale&&<div className="error-notice" role="alert">Сравнение устарело: другая проверка изменила связанную сделку. Старый выбор сброшен.<button className="button" onClick={()=>refreshReview()}>Обновить сравнение</button></div>}
-      {review&&<><div className="comparison"><div className="candidate"><strong>Основная #{review.target.id} · v{review.target.version}</strong><span>Класс: {label(review.target.custom_fields.grade)} · сумма: {label(review.target.opportunity)}</span></div><div className="candidate"><strong>Входящая #{review.donor.id} · v{review.donor.version}</strong><span>Класс: {label(review.donor.custom_fields.grade)} · сумма: {label(review.donor.opportunity)}</span></div></div>
-      <label>Основная сделка<select disabled={stale} value={review.target.id} onChange={e=>refreshReview(Number(e.target.value))}>{selected.matches.filter(d=>![4,5].includes(d.category_id)&&!['LOST','WON','DUPLICATE'].includes(d.stage_id)).map(d=><option key={d.id} value={d.id}>#{d.id} · {d.custom_fields.student_name}</option>)}</select></label>
-      {review.alreadyMerged?<div className="callout">Обе записи уже относятся к одной сделке. Повторное объединение не требуется.</div>:<>{review.conflicts.map(k=><label key={k}>{k==='grade'?'Класс':'Сумма'}<select disabled={stale} value={choices[k]||''} onChange={e=>setChoices({...choices,[k]:e.target.value})}><option value="">Выберите значение</option><option value="existing">Из основной: {label(fieldValue(review.target,k))}</option><option value="incoming">Из входящей: {label(fieldValue(review.donor,k))}</option></select></label>)}<div className="actions"><button className="button" disabled={stale} onClick={()=>resolve(false)}>Это разные сделки</button><button className="button primary" disabled={stale} onClick={()=>resolve(true)}>Подтвердить объединение</button></div></>}
+function DealCard({deal}) { return <div className="candidate"><strong>#{deal.id} · {studentLabel(deal)}</strong><span>{pipelineNames[deal.category_id] || deal.category_id} · {deal.stage_id} · менеджер {deal.assigned_by_id ?? '—'} · v{deal.version}</span><span>Класс: {label(deal.custom_fields?.grade)} · сумма: {label(deal.opportunity)} {deal.currency_id || ''}</span>{deal.merged_into_id && <span>Основная сделка #{deal.merged_into_id}</span>}</div>; }
+function evidenceLabel(value) {
+  const [kind, ...parts] = value.split(':');
+  const detail = parts.join(':');
+  const labels = {contact_id:'Контакт', PHONE:'Телефон', EMAIL:'Email', IM:'Мессенджер', payment:'Платёж', stage:'Стадия', student_name:'Сравнение имени', pipeline:'Воронка'};
+  const names = {MATCH:'совпадает', REVIEW:'неоднозначно', DIFFERENT:'различается', CONFLICT:'противоречие', independent:'независимая'};
+  return `${labels[kind] || kind}: ${names[detail] || detail}`;
+}
+function choiceLabel(field,value) {
+  if(field==='financial') return `${label(value?.opportunity)} ${value?.currency_id || 'Валюта не указана'}`;
+  return label(value);
+}
+
+function ReviewPane({review, participants, primaryId, choices, busy, stale, error, onParticipants, onPrimary, onChoice, onRefresh, onResolve}) {
+  const deals = dealList(review?.deals);
+  const eligible = review?.allowed_primary_ids || [];
+  const conflicts = review?.conflicts || {};
+  const allChosen = Object.keys(conflicts).every(field => choices[field] !== undefined && choices[field] !== '');
+  return <section className="review-box"><h3>Ручная проверка · актуальные сделки</h3>
+    {!review && <p>{busy ? 'Загрузка актуального сравнения…' : 'Сравнение пока недоступно.'}</p>}
+    {stale && <div className="error-notice" role="alert">Сравнение устарело. Обновите данные и заново подтвердите решение.<button className="button" disabled={busy} onClick={onRefresh}>Обновить сравнение</button></div>}
+    {review?.status === 'RESOLVED' && <p>Проверка уже закрыта. Результат сохранён на сервере.</p>}
+    {review?.status !== 'RESOLVED' && review && <>
+      <p>Выберите сделки для объединения, основную запись и значения конфликтующих полей. Допустимые варианты определяет сервер.</p>
+      <div className="comparison">{deals.map(deal => <div key={deal.id}>
+        <label className="participant"><input type="checkbox" checked={participants.includes(deal.id)} disabled={busy || stale || deal.id===review.incoming_id} onChange={event => onParticipants(event.target.checked ? [...participants,deal.id] : participants.filter(id=>id!==deal.id))}/>{deal.id===review.incoming_id?'Входящая сделка':'Включить в объединение'}</label><DealCard deal={deal}/>
+      </div>)}</div>
+      {deals.length<2 ? <div className="callout">Записи уже относятся к одной актуальной сделке. Повторное объединение не требуется.</div> : <>
+        <label>Основная сделка<select value={primaryId ?? ''} disabled={busy || stale || !eligible.length} onChange={event=>onPrimary(Number(event.target.value))}><option value="">Выберите основную сделку</option>{eligible.map(id=>{const deal=deals.find(item=>item.id===id);return <option value={id} key={id}>#{id} · {deal ? studentLabel(deal) : ''}</option>;})}</select></label>
+        {participants.length<2&&<p>Для объединения выберите ещё одну сделку.</p>}
+        {participants.length>=2&&!eligible.length&&<p>В выбранной группе нет допустимой основной сделки. Измените состав группы.</p>}
+        {Object.entries(conflicts).map(([field,options])=><label key={field}>{conflictLabels[field] || field.replace('custom_fields.','')}<select value={choices[field]??''} disabled={busy||stale} onChange={event=>onChoice(field,event.target.value)}><option value="">Выберите сохраняемое значение</option>{options.map((value,index)=><option key={index} value={index}>{choiceLabel(field,value)}</option>)}</select></label>)}
+        <div className="actions"><button className="button" disabled={busy||stale} onClick={()=>onResolve(false)}>Это разные сделки</button><button className="button primary" disabled={busy||stale||participants.length<2||!eligible.includes(primaryId)||!allChosen} onClick={()=>onResolve(true)}>Подтвердить объединение</button></div>
+        {deals.length>2&&<p className="muted">Решение «разные сделки» относится ко всем кандидатам этой проверки.</p>}
       </>}
-      </>}{error&&<p className="form-error" role="alert">{error}</p>}</div>}{selected.resolution&&<div className="callout">✓ {selected.resolution.type} · {date(selected.resolution.at)}</div>}</>}
+    </>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+  </section>;
+}
+
+function DetailFiles({deals}) {
+  return <><h3>Связи, документы и платежи</h3>{deals.map(deal=><section className="contact-card" key={deal.id}><DealCard deal={deal}/><h4>Контакты</h4>{deal.contacts.map(link=>{const contact=mock.initial_state.contacts.find(item=>item.id===link.contact_id);return <div className="candidate" key={link.contact_id}><strong>#{link.contact_id} · {contact?[contact.first_name,contact.last_name].filter(Boolean).join(' '):'Контакт'} {link.is_primary?'· основной':''}</strong>{contact&&<span>{contact.phones?.map(phone=>phone.value).join(' · ') || ''} {contact.emails?.map(email=>email.value).join(' · ') || ''}</span>}</div>;})}<h4>Файлы</h4>{deal.files?.length?deal.files.map(ref=>{const file=mock.initial_state.files.find(item=>item.id===ref.file_id);return <div className="candidate" key={`${ref.role}:${ref.file_id}`}><strong>▤ {fileRoles[ref.role]||ref.role} · #{ref.file_id}{ref.is_current?' · текущий':''}</strong><span>{file?.name || 'Документ'} {file?.size!==undefined?`· ${file.size.toLocaleString('ru-RU')} байт`:''}</span></div>;}):<p>Нет ссылок на файлы.</p>}<h4>Платёжные ссылки</h4>{deal.payments?.length?deal.payments.map(ref=><div className="candidate" key={`${ref.kind}:${ref.namespace}:${ref.external_id}`}><strong>{ref.kind==='enrollment'?'Зачисление':'Обучение'} · {ref.external_id}</strong><span>Пространство идентификаторов: {ref.namespace}</span></div>):<p>Нет платёжных ссылок.</p>}</section>)}<p className="muted">Метаданные исходных файлов доступны из предоставленного набора. Файлы не загружаются.</p></>;
+}
+
+function App() {
+  const [runs,setRuns]=useState([]);
+  const [activeId,setActiveId]=useState(null);
+  const [page,setPage]=useState('workspace');
+  const [filter,setFilter]=useState('all');
+  const [query,setQuery]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [progress,setProgress]=useState(null);
+  const [loading,setLoading]=useState(true);
+  const [more,setMore]=useState(false);
+  const [connected,setConnected]=useState(null);
+  const [detail,setDetail]=useState(null);
+  const [tab,setTab]=useState('decision');
+  const [creating,setCreating]=useState(false);
+  const [preview,setPreview]=useState(null);
+  const [error,setError]=useState('');
+  const [choices,setChoices]=useState({});
+  const [review,setReview]=useState(null);
+  const [reviewBusy,setReviewBusy]=useState(false);
+  const [resolving,setResolving]=useState(false);
+  const [reviewError,setReviewError]=useState('');
+  const [stale,setStale]=useState(false);
+  const [participants,setParticipants]=useState([]);
+  const [primaryId,setPrimaryId]=useState(null);
+  const reviewSequence=useRef(0);
+  const runSequence=useRef(0);
+  const run=runs.find(item=>item.id===activeId);
+  const results=run?.results||[];
+  const selected=results.find(item=>item.id===detail);
+
+  function upsertRun(updated) {
+    setRuns(previous=>[updated,...previous.filter(item=>item.id!==updated.id)].sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt)));
+  }
+  function updateResult(runId,resultId,comparison) {
+    setRuns(previous=>previous.map(item=>item.id!==runId?item:{...item,results:item.results?.map(result=>result.id===resultId?withReview(result,comparison):result)}));
+  }
+  async function loadRun(id) {
+    const token=++runSequence.current;
+    setLoading(true);setActiveId(id);setDetail(null);setError('');
+    try {
+      const [metadata,items]=await Promise.all([api.getRun(id),api.listItems(id)]);
+      let loaded=items.map(parseItem);
+      const reviews=loaded.filter(item=>item.reviewId);
+      for(let offset=0;offset<reviews.length;offset+=8){
+        const chunk=reviews.slice(offset,offset+8);
+        const statuses=await Promise.allSettled(chunk.map(item=>api.comparison(id,item.reviewId)));
+        const found=new Map(statuses.flatMap((status,index)=>status.status==='fulfilled'?[[chunk[index].id,status.value]]:[]));
+        loaded=loaded.map(item=>found.has(item.id)?withReview(item,found.get(item.id)):item);
+      }
+      if(token===runSequence.current){upsertRun(parseRun(metadata,loaded));setConnected(true);}
+    } catch (problem) { if(token===runSequence.current)setError(errorText(problem)); }
+    finally {if(token===runSequence.current)setLoading(false);}
+  }
+  async function loadHistory(before=null) {
+    try {
+      const page=await api.listRuns(before);
+      const mapped=page.map(item=>parseRun(item));
+      setConnected(true);setMore(page.length===pageSize);
+      setRuns(previous=>{const merged=new Map(previous.map(item=>[item.id,item]));mapped.forEach(item=>{const old=merged.get(item.id);merged.set(item.id,{...old,...item,results:old?.results});});return [...merged.values()].sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt));});
+      if(!before){if(mapped.length)await loadRun(mapped[0].id);else setLoading(false);}
+    } catch(problem){setConnected(false);setError(errorText(problem));setLoading(false);}
+  }
+  useEffect(()=>{loadHistory();},[]);
+
+  async function execute(payload,total) {
+    if(busy)return;
+    setBusy(true);setProgress(total);setError('');setPage('workspace');setFilter('all');setQuery('');setDetail(null);
+    try {const response=await api.startRun(payload);upsertRun(parseRun(response));await loadRun(response.uid);if(response.status==='FAILED')setError('Запуск завершился с ошибкой. Проверьте результаты обработки.');}
+    catch(problem){setError(errorText(problem));}
+    finally{setBusy(false);setProgress(null);}
+  }
+  function single(index){execute({scenario_index:index},catalog[index].entries.length);}
+  function closeDetail(){if(resolving)return;++reviewSequence.current;setDetail(null);setReview(null);setReviewError('');setReviewBusy(false);}
+  function acceptComparison(snapshot,result,selection,preferred){
+    setReview(snapshot);setStale(false);setChoices({});setParticipants(selection);
+    const ids=snapshot.allowed_primary_ids||[];
+    setPrimaryId(ids.includes(preferred)?preferred:ids.includes(result.primaryId)?result.primaryId:ids[0]??null);
+    updateResult(run.id,result.id,snapshot);
+  }
+  async function loadComparison(result,selection=undefined,preferred=undefined){
+    const token=++reviewSequence.current;
+    setReviewBusy(true);setReviewError('');setChoices({});
+    try{
+      let snapshot=await api.comparison(run.id,result.reviewId,selection);
+      const chosen=selection||defaultParticipants(snapshot,result.primaryId);
+      if(!selection && snapshot.status!=='RESOLVED' && chosen.length!==dealList(snapshot.deals).length){snapshot=await api.comparison(run.id,result.reviewId,chosen);}
+      if(token===reviewSequence.current){acceptComparison(snapshot,result,chosen,preferred);}
+    }catch(problem){if(token===reviewSequence.current){setReviewError(errorText(problem));setStale(true);}}
+    finally{if(token===reviewSequence.current)setReviewBusy(false);}
+  }
+  function open(id){
+    const result=results.find(item=>item.id===id);
+    if(!result)return;
+    setDetail(id);setTab('decision');setChoices({});setReview(null);setStale(false);setReviewError('');setParticipants([]);setPrimaryId(null);
+    ++reviewSequence.current;
+    if(result.reviewId)loadComparison(result);
+  }
+  function refreshReview(){if(selected?.reviewId)loadComparison(selected);}
+  function selectParticipants(ids){if(!selected)return;setParticipants(ids);loadComparison(selected,ids,primaryId);}
+  async function resolve(merge){
+    if(!selected?.reviewId||!review||stale||resolving||reviewBusy)return;
+    let payload={operation_id:crypto.randomUUID(),action:merge?'merge':'distinct',expected_versions:review.versions};
+    try{if(merge){payload={...payload,primary_deal_id:primaryId,participant_ids:participants,choices:makeChoices(review.conflicts,choices)};}}
+    catch(problem){setReviewError(problem.message);return;}
+    setResolving(true);setReviewError('');
+    try{
+      const resolution=await api.resolveReview(run.id,selected.reviewId,payload);
+      const next={...review,status:'RESOLVED',resolution};setReview(next);updateResult(run.id,selected.id,next);setChoices({});
+    }catch(problem){if(problem.status===409){setStale(true);setChoices({});setReviewError('Данные изменились во время проверки. Обновите сравнение.');}else setReviewError(errorText(problem));}
+    finally{setResolving(false);}
+  }
+  const counts=Object.fromEntries(Object.keys(displayOutcomes).map(key=>[key,results.filter(item=>displayStatus(item)===key).length]));
+  const visible=results.filter(item=>(filter==='all'||displayStatus(item)===filter)&&`${item.scenario} ${item.request?.request_id||''}`.toLowerCase().includes(query.toLowerCase()));
+  const statusSummary=[['CREATED','Новые'],['AUTO_MERGED','Автообъединения'],['REVIEW_REQUIRED','На проверку'],['REPLAYED','Повторы'],['ERROR','Ошибки']];
+  return <div className="shell"><aside><a className="brand" href="#" onClick={event=>{event.preventDefault();setPage('workspace');}}><span className="brand-icon">к</span>контур<span className="brand-dot">.</span></a><div className="workspace-label">LEGACY SCHOOL <span>CRM</span></div><nav>{[['workspace','▦','Обзор запусков'],['scenarios','▷','Сценарии'],['history','◷','История']].map(([key,icon,title])=><button key={key} className={page===key?'nav active':'nav'} onClick={()=>setPage(key)}><span>{icon}</span>{title}{key==='scenarios'&&<small>{catalog.length}</small>}</button>)}</nav><div className="sidebar-bottom"><span className="avatar">LS</span><div>Legacy School<small>Контроль качества данных</small></div></div></aside>
+  <div className="main"><header><div>Рабочее пространство <span>/</span> <strong>Контроль дубликатов</strong></div><span className={`environment ${connected===false?'offline':''}`}><i/>{connected===null?'Подключение к API':connected?'API подключён':'API недоступен'}</span></header><main>
+  <div className="page-heading"><div className="eyebrow">КАЧЕСТВО ДАННЫХ</div><div className="heading-row"><div><h1>{page==='history'?'История запусков':page==='scenarios'?'Сценарии проверки':'Контроль дубликатов'}</h1><p>Обработка заявок и разрешение конфликтов</p></div><div className="actions"><button className="button" disabled={busy} onClick={()=>setCreating(true)}>＋ Добавить</button><button className="button primary" disabled={busy} onClick={()=>execute({},catalog.length)}>{busy?'Выполняется…':'▷ Запустить все'} <span>{catalog.length}</span></button></div></div></div>
+  {error&&<div role="alert" className="error-notice"><span>{error}</span><button aria-label="Закрыть сообщение" onClick={()=>setError('')}>×</button></div>}
+  {connected===false&&<div className="callout"><p>Не удалось подключиться к серверу. Проверьте запуск бэкенда.</p><button className="button" onClick={()=>{setLoading(true);setError('');loadHistory();}}>Повторить подключение</button></div>}
+  {progress!==null&&<div className="progress-panel" role="status">Сервер обрабатывает <strong>{progress} заявок</strong><progress/><p>Результаты появятся после завершения запроса.</p></div>}
+  {page==='workspace'&&<>
+    <div className="stats">{statusSummary.map(([key,title])=><div className="stat" key={key}><span>{title}</span><strong>{run?.summary[key]??0}</strong><small>Первоначальные результаты</small></div>)}</div>
+    <section className="panel"><div className="panel-title"><div><h2>Результаты обработки <span className="count">{run?.processed||0}</span></h2><p>{run?`${run.title} · ${date(run.startedAt)} · ${duration(run.duration)}`:'Запустите сценарии, чтобы увидеть решения системы'}</p></div><span className="repeat-note">Повторные доставки: <b>{run?.summary.REPLAYED??0}</b></span></div><div className="toolbar"><div className="filters">{groups.map(([key,title])=><button key={key} className={filter===key?'chip chosen':'chip'} onClick={()=>setFilter(key)}>{title} <span className="count">{key==='all'?results.length:counts[key]}</span></button>)}</div><input aria-label="Поиск сценария" placeholder="⌕ Найти сценарий или ID" value={query} onChange={event=>setQuery(event.target.value)}/></div>
+    <div className="table-wrap"><table><thead><tr><th>СЦЕНАРИЙ</th><th>РЕЗУЛЬТАТ</th><th>СДЕЛКИ</th><th>ПРИЧИНА РЕШЕНИЯ</th><th>ВРЕМЯ</th><th/></tr></thead><tbody>{visible.map(item=><tr key={item.id}><td><button className="row-link" onClick={()=>open(item.id)}>{item.scenario}</button><small className="mono">{item.request?.request_id||'Без ID'}</small></td><td><Badge value={displayStatus(item)}/>{item.resolution&&<small className="resolved">Исходно: {outcomes[item.outcome]}</small>}</td><td className="mono">{[...new Set([item.resolution?.primary_id,item.primaryId,item.incomingId].filter(Boolean))].map(id=><span className="deal-id" key={id}>#{id}</span>)}</td><td className="reason">{item.reason}</td><td className="mono muted">{item.duration==null?'—':`${item.duration} мс`}</td><td><button className="icon-button" aria-label={`Открыть ${item.scenario}`} onClick={()=>open(item.id)}>↗</button></td></tr>)}</tbody></table></div>
+    {!visible.length&&<div className="empty"><h3>{loading?'Загрузка результатов…':run?'Совпадений с фильтром нет':'Готово к первому запуску'}</h3>{!loading&&!run&&<button className="button" disabled={busy} onClick={()=>setPage('scenarios')}>Посмотреть сценарии →</button>}</div>}<div className="panel-footer"><span>Первоначально на проверке: {run?.summary.REVIEW_REQUIRED??0}. Открыто: {counts.review}. Исходные решения сохранены.</span><span>Источник: PostgreSQL</span></div></section>
+  </>}
+  {page==='scenarios'&&<section className="panel"><div className="panel-title"><div><h2>Библиотека сценариев <span className="count">{catalog.length}</span></h2><p>Каждый запуск начинается с исходного набора. Повтор первой заявки выполняется вместе с оригиналом.</p></div></div><div className="scenario-grid">{catalog.map((entry,index)=><article className="scenario" key={index}><div><span className="scenario-number">{String(index+1).padStart(2,'0')}</span><span className="mono muted">{entry.body.request_id}</span></div><h3>{entry.scenario}</h3><p>{entry.body.custom_fields?.student_name||'Имя в поле не указано'}</p><div className="actions"><button className="button" onClick={()=>setPreview(index)}>Просмотреть</button><button className="button" disabled={busy} onClick={()=>single(index)}>▷ Запустить сценарий</button></div></article>)}</div></section>}
+  {page==='history'&&<section className="panel"><div className="panel-title"><div><h2>Сохранённые запуски <span className="count">{runs.length}</span></h2><p>История хранится в PostgreSQL и доступна после обновления страницы.</p></div><button className="button" disabled={loading} onClick={()=>loadHistory()}>Обновить</button></div>{!runs.length?<div className="empty"><h3>{loading?'Загрузка…':'История пока пуста'}</h3></div>:runs.map(item=><button key={item.id} className="history-row" onClick={()=>{setPage('workspace');setFilter('all');setQuery('');loadRun(item.id);}}><span className="history-icon">◷</span><div><strong>{item.title}</strong><small>{date(item.startedAt)} · {duration(item.duration)} · {item.processed} из {item.total} запросов</small></div><div className="history-badges">{statusSummary.filter(([key])=>item.summary[key]).map(([key,title])=><span key={key}>{title}: {item.summary[key]}</span>)}</div><span>→</span></button>)}{more&&<div className="panel-footer"><button className="button" onClick={()=>loadHistory(runs.at(-1)?.id)}>Загрузить ещё</button></div>}</section>}
+  <footer>КОНТУР / LEGACY SCHOOL<span>Модуль контроля дубликатов</span></footer></main></div>
+  {selected&&<div className="overlay" onClick={closeDetail}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Подробности решения" onClick={event=>event.stopPropagation()}><div className="panel-title"><div><div className="eyebrow">{selected.request?.request_id}</div><h2>{selected.scenario}</h2></div><button autoFocus className="icon-button" aria-label="Закрыть" disabled={resolving} onClick={closeDetail}>×</button></div><div className="detail-tabs">{[['decision','Решение'],['request','Запрос'],['data','До и после'],['files','Контакты и файлы'],['audit','История']].map(([key,title])=><button key={key} className={tab===key?'chip chosen':'chip'} onClick={()=>setTab(key)}>{title}</button>)}</div><div className="detail-content">
+    {tab==='decision'&&<><Badge value={displayStatus(selected)}/>{selected.resolution&&<p>Первоначальное решение: {outcomes[selected.outcome]}</p>}<h3>{selected.reason}</h3>{selected.errorCode&&<p className="mono">{selected.errorCode}</p>}<div className="callout"><strong>{selected.primaryId?`Основная сделка #${selected.primaryId}`:'Основная сделка не выбрана'}</strong></div><h3>Найденные кандидаты ({selected.candidateIds.length})</h3>{selected.matches.map(deal=><div key={deal.id}><DealCard deal={deal}/>{(selected.evidence[deal.id]||[]).map((value,index)=><p key={index}>✓ {evidenceLabel(value)}</p>)}</div>)}{selected.reviewId&&<ReviewPane review={review} participants={participants} primaryId={primaryId} choices={choices} busy={reviewBusy||resolving} stale={stale} error={reviewError} onParticipants={selectParticipants} onPrimary={setPrimaryId} onChoice={(key,value)=>setChoices(previous=>({...previous,[key]:value}))} onRefresh={refreshReview} onResolve={resolve}/>}</>}
     {tab==='request'&&<RequestView key={selected.id} value={selected.request}/>}
-    {tab==='data'&&<div className="comparison"><div><h3>До обработки</h3><Json value={selected.before}/></div><div><h3>После обработки</h3><Json value={selected.after}/></div></div>}
-    {tab==='files'&&<><h3>Контакты после обработки</h3>{selected.after.map(d=><div className="candidate" key={d.id}><strong>Сделка #{d.id}</strong><span>{d.contacts.map(c=>`#${c.contact.id}${c.is_primary?' (основной)':''}`).join(' · ')}</span></div>)}<h3>Документы и сохранённые ссылки</h3>{[...new Set(selected.after.flatMap(d=>[...documents(d),...(d.document_refs||[])]))].map(id=>{const file=mock.initial_state.files.find(f=>f.id===id);return <div className="candidate" key={id}><strong>▤ {file?.name||'Файл'} <span className="mono">#{id}</span></strong><span>{file?.storage_key} · {file?.size.toLocaleString('ru-RU')} байт</span></div>;})}<p className="muted">Доступны только метаданные. Файлы не загружаются. Исходные ссылки видны во вкладке «До и после».</p></>}
-    {tab==='audit'&&<><div className="candidate"><strong>Первичное решение: {outcomes[selected.outcome]}</strong><span>{selected.reason}</span></div>{run.actions.filter(x=>x.resultId===selected.id).map((x,i)=><div className="candidate" key={i}><strong>{x.type}</strong><span>{date(x.at)}</span><Json value={{choices:x.choices,versions:x.versions,before:x.before,after:x.after}}/></div>)}</>}
-    </div></section></div>}
-    {creating&&<CreateRequest contacts={mock.initial_state.contacts} onClose={()=>setCreating(false)} onSubmit={body=>{setCreating(false);execute([{scenario:'Заявка из формы',body}],'Заявка из формы');}}/>}
-    {preview!==null&&<div className="overlay" onClick={()=>setPreview(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Просмотр сценария" onClick={e=>e.stopPropagation()}><div className="panel-title"><div><div className="eyebrow">{catalog[preview].body.request_id}</div><h2>{catalog[preview].scenario}</h2><p>Предварительный просмотр. Данные не редактируются и не обрабатываются.</p></div><button autoFocus className="icon-button" aria-label="Закрыть" onClick={()=>setPreview(null)}>×</button></div><div className="detail-content"><p>{catalog[preview].help}</p>{catalog[preview].entries.map((entry,i)=><div key={`${preview}-${i}`}><h3>{entry.scenario}</h3><RequestView value={entry.body}/></div>)}</div><div className="modal-actions"><button className="button" onClick={()=>setPreview(null)}>Закрыть</button><button className="button primary" disabled={busy} onClick={()=>{const index=preview;setPreview(null);single(index);}}>▷ Запустить сценарий</button></div></section></div>}
+    {tab==='data'&&<><h3>Первоначальная обработка</h3><div className="comparison"><div><h3>До</h3><Json value={selected.before}/></div><div><h3>После</h3><Json value={selected.after}/></div></div>{selected.resolution&&<><h3>Ручное решение</h3><div className="comparison"><div><h3>До</h3><Json value={selected.resolution.before}/></div><div><h3>После</h3><Json value={selected.resolution.after}/></div></div></>}</>}
+    {tab==='files'&&<DetailFiles deals={selected.resolution?.after?dealList(selected.resolution.after):selected.after}/>}
+    {tab==='audit'&&<><div className="candidate"><strong>Первичное решение: {outcomes[selected.outcome]}</strong><span>{selected.reason}</span></div>{selected.resolution&&<div className="candidate"><strong>{displayOutcomes[displayStatus(selected)]}</strong><span>ID операции: {selected.resolution.operation_id}</span><Json value={selected.resolution}/></div>}</>}
+  </div></section></div>}
+  {creating&&<CreateRequest contacts={mock.initial_state.contacts} files={mock.initial_state.files} onClose={()=>setCreating(false)} onSubmit={body=>{setCreating(false);execute({body},1);}}/>}
+  {preview!==null&&<div className="overlay" onClick={()=>setPreview(null)}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Просмотр сценария" onClick={event=>event.stopPropagation()}><div className="panel-title"><div><div className="eyebrow">{catalog[preview].body.request_id}</div><h2>{catalog[preview].scenario}</h2><p>Исходные данные сценария.</p></div><button autoFocus className="icon-button" aria-label="Закрыть" onClick={()=>setPreview(null)}>×</button></div><div className="detail-content">{catalog[preview].entries.map((entry,index)=><div key={`${preview}-${index}`}><h3>{entry.scenario}</h3><RequestView value={entry.body}/></div>)}</div><div className="modal-actions"><button className="button" onClick={()=>setPreview(null)}>Закрыть</button><button className="button primary" disabled={busy} onClick={()=>{const index=preview;setPreview(null);single(index);}}>▷ Запустить сценарий</button></div></section></div>}
   </div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

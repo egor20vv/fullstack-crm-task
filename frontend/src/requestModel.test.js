@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateRequest,parseDraft,normalizeForm} from './requestModel.js';
-const load=name=>JSON.parse(readFileSync(new URL(`../../raw_task/${name}`,import.meta.url),'utf8'));
+const load=name=>JSON.parse(readFileSync(new URL(`../../docs/raw_task/${name}`,import.meta.url),'utf8'));
 const mock=load('mock.json');
 const validate=body=>validateRequest(body,load('deal.schema.json'),load('contact.schema.json'));
 test('Все исходные запросы проходят проверку исходных JSON Schema',()=>{
@@ -21,8 +21,15 @@ test('Типы контактов и единственный основной �
   const body=structuredClone(mock.requests[0].body);
   body.contacts[0].contact.phones[0].value_type=42;
   assert(validate(body).length>0);
-  body.contacts[0].contact={phones:[]};assert(validate(body).length>0);
+  body.contacts[0].contact={phones:[]};assert.deepEqual(validate(body),[]);
   body.contacts[0].is_primary=false;assert(validate(body).some(x=>x.includes('основной')));
+});
+test('Контракт сервера допускает отсутствующие timestamps, но не смешанные ссылки',()=>{
+  const body=structuredClone(mock.requests[0].body);
+  delete body.created_at;
+  assert.deepEqual(validate(body),[]);
+  body.contacts[0].contact={id:101,first_name:'Anna'};
+  assert(validate(body).some(error=>error.includes('только id')));
 });
 test('Форма преобразует списки ID без потери null, false и неизвестных полей',()=>{
   const draft={request_id:'x',custom_fields:{birth_certificates:'503, 504',grade:null,extra:false},opportunity:0};
