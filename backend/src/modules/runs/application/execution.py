@@ -37,6 +37,7 @@ def load_mock() -> dict[str, Any]:
 class StartRun(Command[Run]):
     scenario_index: int | None = Field(default=None, ge=0)
     body: dict[str, Any] | None = None
+    deferred: bool = False
 
     @model_validator(mode="after")
     def validate_mode(self) -> "StartRun":
@@ -44,6 +45,30 @@ class StartRun(Command[Run]):
         if self.scenario_index is not None and self.body is not None:
             raise ValueError("Select one execution mode")
         return self
+
+
+def select_scenarios(
+    request: StartRun, fixture: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Select deliveries, preserving the original repeated first request."""
+    scenarios: list[dict[str, Any]] = fixture["requests"]
+    if request.body is not None:
+        return [{"scenario": "Manual request", "body": request.body}]
+    if request.scenario_index is None:
+        return scenarios
+    index = request.scenario_index
+    if index >= len(scenarios):
+        raise ApplicationException(GeneralErrors.NOT_FOUND, cause="scenario")
+    selected = scenarios[index]
+    prior = next(
+        (
+            item
+            for item in scenarios[:index]
+            if item["body"]["request_id"] == selected["body"]["request_id"]
+        ),
+        None,
+    )
+    return [prior, selected] if prior is not None else [selected]
 
 
 @handles(StartRun)
@@ -56,31 +81,49 @@ class StartRunHandler(IHandler[StartRun, Run]):
     async def handle(self, request: StartRun) -> Run:
         """Import fresh originals and process selected requests in order."""
         fixture = load_mock()
-        scenarios = fixture["requests"]
-        if request.body is not None:
-            scenarios = [{"scenario": "Manual request", "body": request.body}]
-        elif request.scenario_index is not None:
-            if request.scenario_index >= len(scenarios):
-                raise ApplicationException(GeneralErrors.NOT_FOUND, cause="scenario")
-            index = request.scenario_index
-            selected = scenarios[index]
-            prior = next(
-                (
-                    item
-                    for item in scenarios[:index]
-                    if item["body"]["request_id"] == selected["body"]["request_id"]
-                ),
-                None,
-            )
-            scenarios = [prior, selected] if prior is not None else [selected]
+        scenarios = select_scenarios(request, fixture)
         run = Run(
-            status=RunStatus.RUNNING,
+            status=RunStatus.QUEUED,
             total_requests=len(scenarios),
-            started_at=DateTime.now(),
         )
         async with self._uow:
             await self._repository.save(run)
-        service = self._crm(run.uid.value)
+        if request.deferred:
+            return run
+        return await ExecuteRunHandler(self._repository, self._uow, self._crm).handle(
+            ExecuteRun(
+                run_id=run.uid.value,
+                scenario_index=request.scenario_index,
+                body=request.body,
+            )
+        )
+
+
+class ExecuteRun(StartRun):
+    run_id: UUID
+
+
+@handles(ExecuteRun)
+@define
+class ExecuteRunHandler(IHandler[ExecuteRun, Run]):
+    _repository: IRunRepository
+    _uow: IUnitOfWork
+    _crm: CrmServiceFactory
+
+    async def handle(self, request: ExecuteRun) -> Run:
+        """Execute a queued run in its own transaction scope."""
+        fixture = load_mock()
+        scenarios = select_scenarios(request, fixture)
+        async with self._uow:
+            run = await self._repository.get_by_id(request.run_id)
+            if run is None:
+                raise ApplicationException(GeneralErrors.NOT_FOUND, cause="run")
+            if run.status != RunStatus.QUEUED:
+                return run
+            run.status = RunStatus.RUNNING
+            run.started_at = DateTime.now()
+            await self._repository.save(run)
+        service = self._crm(request.run_id)
         try:
             await service.seed(InitialState.model_validate(fixture["initial_state"]))
             for ordinal, scenario in enumerate(scenarios):
@@ -90,11 +133,11 @@ class StartRunHandler(IHandler[StartRun, Run]):
             status = RunStatus.COMPLETED
         except Exception:
             structlog.get_logger(__name__).exception(
-                "run_failed", run_id=str(run.uid.value)
+                "run_failed", run_id=str(request.run_id)
             )
             status = RunStatus.FAILED
         async with self._uow:
-            current = await self._repository.get_by_id(run.uid.value)
+            current = await self._repository.get_by_id(request.run_id)
             if current is None:
                 raise RuntimeError("Run disappeared")
             current.status = status

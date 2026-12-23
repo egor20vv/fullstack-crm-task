@@ -67,10 +67,21 @@ def choose_primary(
     incoming: Deal, existing: list[Deal], stages: StageCatalog = DEFAULT_STAGES
 ) -> Deal | None:
     """Prefer existing active enrollment, then incoming enrollment, then existing sales."""
-    enrollment = [deal for deal in existing if deal.category_id == 3]
-    if not enrollment and incoming.category_id == 3 and active(incoming, stages):
-        return incoming
-    pool = enrollment or existing
+    options = primary_options([incoming, *existing], incoming.uid.value, stages)
+    return options[0] if len(options) == 1 else None
+
+
+def primary_options(
+    group: list[Deal], incoming_id: int, stages: StageCatalog = DEFAULT_STAGES
+) -> list[Deal]:
+    """Return the best primary, with alternatives only for an exact rank tie."""
+    working = [deal for deal in group if active(deal, stages)]
+    enrollment = [deal for deal in working if deal.category_id == 3]
+    if not compatible_group(group, stages):
+        return []
+    pool = enrollment or working
+    existing = [deal for deal in pool if deal.uid.value != incoming_id]
+    pool = existing or pool
 
     def rank(deal: Deal) -> tuple[int, datetime]:
         priority = stages[deal.stage_id][1]
@@ -78,9 +89,17 @@ def choose_primary(
         return -priority, deal.created_at.value
 
     if not pool:
-        return incoming if active(incoming, stages) else None
-    best = min(pool, key=rank)
-    return best if sum(rank(deal) == rank(best) for deal in pool) == 1 else None
+        return []
+    best_rank = min(map(rank, pool))
+    return [deal for deal in pool if rank(deal) == best_rank]
+
+
+def compatible_group(group: list[Deal], stages: StageCatalog) -> bool:
+    """Independent Sales regions may share a group only with active Enrollment."""
+    regions = {deal.category_id for deal in group if deal.category_id in (1, 2)}
+    return len(regions) <= 1 or any(
+        deal.category_id == 3 and active(deal, stages) for deal in group
+    )
 
 
 def decide(
@@ -196,6 +215,7 @@ def decide(
             "Incoming stage cannot be merged automatically",
             group=[candidate.deal for candidate in working],
         )
+    original_working = working
     safe = [
         candidate for candidate in working if not conflicts([incoming, candidate.deal])
     ]
@@ -209,6 +229,12 @@ def decide(
         ]
         uncertain = [candidate for candidate in uncertain if not candidate.pending]
     existing = [candidate.deal for candidate in working]
+    if not compatible_group([incoming, *existing], stages):
+        return result(
+            Outcome.REVIEW_REQUIRED,
+            "Independent sales pipelines require active Enrollment",
+            group=[candidate.deal for candidate in original_working + uncertain],
+        )
     primary = choose_primary(incoming, existing, stages)
     blocked = conflicts([incoming, *existing])
     if uncertain:

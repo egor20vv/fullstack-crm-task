@@ -35,6 +35,14 @@ def test_postgres_api_all_mock_and_manual_resolution():
     assert URL is not None
     settings = AppSettings(database_url=URL, _env_file=None)  # pyright: ignore[reportCallIssue]
     with TestClient(create_app(settings)) as client:
+        reference = client.get("/crm/reference-data")
+        assert reference.status_code == 200
+        assert "IN_PROGRESS" in reference.json()["stages"]
+        assert "USD" in reference.json()["currencies"]
+        assert (
+            client.post("/runs", json={"body": {"request_id": "invalid"}}).status_code
+            == 422
+        )
         response = client.post("/runs", json={})
         assert response.status_code == 200, response.text
         run = response.json()
@@ -68,8 +76,8 @@ def test_postgres_api_all_mock_and_manual_resolution():
             ],
         ).json()
         assert comparison["incoming_id"] == result["incoming_id"]
-        assert 1001 in comparison["allowed_primary_ids"]
-        assert set(comparison["conflicts"]["custom_fields.grade"]) == {"G5", "G6"}
+        assert comparison["allowed_primary_ids"] == [1001]
+        assert set(comparison["conflicts"]["custom_fields.grade"]) == {"G5", "G6", None}
         resolution = client.post(
             f"{path}/resolve",
             json={
@@ -118,6 +126,34 @@ def test_postgres_api_all_mock_and_manual_resolution():
             client.get(f"/runs/{run_id}/items").json()[15]["outcome"]
             == "REVIEW_REQUIRED"
         )
+        manual_body = deepcopy(MOCK["requests"][16]["body"])
+        manual_response = client.post("/runs", json={"body": manual_body})
+        assert manual_response.status_code == 200, manual_response.text
+        manual_id = manual_response.json()["uid"]
+        manual_delivery = client.get(f"/runs/{manual_id}/items").json()[0]
+        assert manual_delivery["body"] == manual_body
+        assert manual_delivery["outcome"] == "CREATED"
+        details = client.get(f"/runs/{run_id}/deals/1001/details").json()
+        assert details["files"]["501"]["id"] == 501
+        assert details["files"]["502"]["id"] == 502
+        assert "communications" in details["contacts"]["101"]
+        historical = client.get(
+            f"/runs/{run_id}/deals/{deliveries[4]['result']['incoming_id']}/details"
+        ).json()
+        assert "1003" in historical["historical"]
+        queued = client.post("/runs?wait=false", json={"scenario_index": 0}).json()
+        assert queued["status"] == "QUEUED"
+        progress = queued
+        import time
+
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            progress = client.get(f"/runs/{queued['uid']}").json()
+            if progress["status"] in ("COMPLETED", "FAILED"):
+                break
+            time.sleep(0.05)
+        assert progress["status"] == "COMPLETED"
+        assert progress["processed_requests"] == 1
 
 
 async def test_postgres_concurrent_deliveries():

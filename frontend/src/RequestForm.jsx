@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dealSchema from '../../docs/raw_task/deal.schema.json';
 import contactSchema from '../../docs/raw_task/contact.schema.json';
-import { validateRequest, normalizeForm, parseDraft } from './requestModel';
+import { validateRequest, normalizeForm, parseDraft, defaultCurrencies } from './requestModel';
+import { api } from './api';
 
 const dealFields = [
   ['request_id','ID запроса','text',true], ['title','Название заявки','text',true],
@@ -23,24 +24,24 @@ const customFields = [
 const contactFields = [['first_name','Имя'],['last_name','Фамилия'],['middle_name','Отчество'],['birthdate','Дата рождения','date'],['assigned_by_id','ID менеджера','id'],['source_id','Источник'],['comments','Комментарий']];
 const pipelines = [['1','Sales US'],['2','Sales MENA'],['3','Enrollment'],['4','Duplicates'],['5','Reactivation']];
 const stages = [['NEW','Новая'],['CONTACTED','Связались'],['IN_PROGRESS','В работе'],['DEMO_SCHEDULED','Урок назначен'],['PAYMENT_PENDING','Ожидает оплаты'],['WON','Успешная'],['LOST','Проиграна'],['DUPLICATE','Дубликат']];
-const currencies=['USD','EUR','GBP','AED','SAR'].map(code=>[code,code]);
+const defaultReferences={stages:stages.map(([id])=>id),currencies:defaultCurrencies};
 const own = (value,key) => Object.prototype.hasOwnProperty.call(value || {},key);
 const display = value => value === undefined ? 'Не передано' : value === null ? 'null' : value === '' ? 'Пустая строка' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-function Field({spec,value,onChange,readOnly,automatic=false,files=[]}) {
+function Field({spec,value,onChange,readOnly,automatic=false,files=[],referenceData=defaultReferences}) {
   const [key,title,type='text',required=false] = spec;
   const fileOptions=files.map(file=>[String(file.id),`#${file.id} · ${file.name}`]);
-  const options = type==='pipeline' ? pipelines : type==='stage'?stages : type==='currency'?currencies : type==='file'||type==='files'?fileOptions : type==='grade' ? ['K',...Array.from({length:12},(_,i)=>`G${i+1}`)].map(x=>[x,x]) : type==='boolean' ? [['true','Да'],['false','Нет']] : null;
+  const options = type==='pipeline' ? pipelines : type==='stage'?referenceData.stages.map(id=>[id,stages.find(([key])=>key===id)?.[1]||id]) : type==='currency'?referenceData.currencies.map(code=>[code,code]) : type==='file'||type==='files'?fileOptions : type==='grade' ? ['K',...Array.from({length:12},(_,i)=>`G${i+1}`)].map(x=>[x,x]) : type==='boolean' ? [['true','Да'],['false','Нет']] : null;
   const nullable=['grade','file'].includes(type);
   const inputValue = value === undefined || value === null ? '' : Array.isArray(value) ? value.join(', ') : String(value);
   return <label className="request-field"><span>{title}{required&&!readOnly?' *':''}<small>{key}</small></span>{readOnly||automatic ? <input disabled value={automatic ? (value || 'Автоматически при создании') : options?.find(([k])=>k===String(value))?.[1] || display(value)}/> : type==='files' ? <><select multiple size={Math.min(5,Math.max(2,fileOptions.length))} value={Array.isArray(value)?value.map(String):[]} onChange={e=>onChange(Array.from(e.target.selectedOptions,option=>Number(option.value)))}>{fileOptions.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select><button type="button" className="chip" onClick={()=>onChange(undefined)}>Не передавать поле</button></> : options ? <select required={required} value={value===null&&nullable?'__NULL__':inputValue} onChange={e=>onChange(e.target.value===''?undefined:e.target.value==='__NULL__'?null:['pipeline','file'].includes(type)?Number(e.target.value):type==='boolean'?e.target.value==='true':e.target.value)}><option value="">Не указано</option>{nullable&&<option value="__NULL__">null</option>}{inputValue&&!options.some(([id])=>id===inputValue)&&<option value={inputValue}>{inputValue} (введено в JSON)</option>}{options.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select> : <input required={required} type={['id','integer','amount'].includes(type)?'number':type==='date'?'date':'text'} min={type==='id'?1:0} step={type==='amount'?'0.01':1} value={inputValue} onChange={e=>{const v=e.target.value;onChange(v===''?(required?'':undefined):['id','integer','amount'].includes(type)?Number(v):v);}}/>}</label>;
 }
 function ExtraFields({value,known}) { return Object.entries(value||{}).filter(([k])=>!known.includes(k)).map(([key,v])=><Field key={key} spec={[key,key]} value={v} readOnly/>); }
-export function RequestFields({value,onChange,readOnly=false,contacts=[],files=[]}) {
+export function RequestFields({value,onChange,readOnly=false,contacts=[],files=[],referenceData=defaultReferences}) {
   const set = (key,v) => onChange({...value,[key]:v});
   const links = Array.isArray(value?.contacts) ? value.contacts : [];
   const updateLink = (index,link) => set('contacts',links.map((x,i)=>i===index?link:x));
   if (!value || typeof value!=='object' || Array.isArray(value)) return <p>Тело запроса не является объектом. Исходное значение доступно в JSON.</p>;
-  return <div className="request-fields"><h3>Заявка</h3><div className="field-grid">{dealFields.map(spec=><Field key={spec[0]} spec={spec} value={value[spec[0]]} readOnly={readOnly} automatic={!readOnly&&['created_at','updated_at'].includes(spec[0])} onChange={v=>set(spec[0],v)}/>)}<ExtraFields value={value} known={[...dealFields.map(x=>x[0]),'contacts','custom_fields']}/></div>
+  return <div className="request-fields"><h3>Заявка</h3><div className="field-grid">{dealFields.map(spec=><Field key={spec[0]} spec={spec} value={value[spec[0]]} readOnly={readOnly} referenceData={referenceData} automatic={!readOnly&&['created_at','updated_at'].includes(spec[0])} onChange={v=>set(spec[0],v)}/>)}<ExtraFields value={value} known={[...dealFields.map(x=>x[0]),'contacts','custom_fields']}/></div>
     <h3>Ученик и дополнительные поля</h3><div className="field-grid">{customFields.map(spec=><Field key={spec[0]} spec={spec} value={value.custom_fields?.[spec[0]]} readOnly={readOnly} files={files} onChange={v=>set('custom_fields',{...value.custom_fields,[spec[0]]:v})}/>)}<ExtraFields value={value.custom_fields} known={customFields.map(x=>x[0])}/></div>
     <h3>Контакты <span className="count">{links.length}</span></h3>
     {links.map((link,index)=>{
@@ -70,7 +71,10 @@ export function CreateRequest({contacts,files,onSubmit,onClose}) {
   const [value,setValue]=useState(()=>({request_id:crypto.randomUUID(),title:'Online application',category_id:1,stage_id:'NEW',created_at:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),contacts:[{contact:{phones:[{value_type:'MOBILE',value:''}]},is_primary:true,sort:0}],custom_fields:{}}));
   const [text,setText]=useState(()=>JSON.stringify(value,null,2));
   const [mode,setMode]=useState('data');
-  const validate=body=>validateRequest(body,dealSchema,contactSchema);
+  const [referenceData,setReferenceData]=useState(null);
+  const [referenceError,setReferenceError]=useState('');
+  useEffect(()=>{let active=true;api.referenceData().then(data=>{if(active)setReferenceData(data);}).catch(error=>{if(active)setReferenceError(error.message);});return()=>{active=false;};},[]);
+  const validate=body=>validateRequest(body,dealSchema,contactSchema,referenceData);
   const parsed=parseDraft(text,validate);
   function updateForm(next){
     const normalized=normalizeForm(next);
@@ -82,8 +86,9 @@ export function CreateRequest({contacts,files,onSubmit,onClose}) {
     if(!result.errors.length)setValue(result.value);
   }
   function submit(e){e.preventDefault();if(!parsed.errors.length)onSubmit(parsed.value);}
-  return <div className="overlay" onClick={onClose}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Добавить заявку" onClick={e=>e.stopPropagation()}><form noValidate onSubmit={submit}><div className="panel-title"><div><h2>Добавить заявку</h2><p>Форма и JSON — два представления одной заявки. Отправка создаёт отдельный запуск.</p></div><button autoFocus type="button" className="icon-button" aria-label="Закрыть" onClick={onClose}>×</button></div><div className="detail-content"><div className="request-mode" role="group" aria-label="Способ ввода"><button type="button" className={mode==='data'?'chip chosen':'chip'} onClick={()=>setMode('data')}>Данные</button><button type="button" className={mode==='json'?'chip chosen':'chip'} onClick={()=>setMode('json')}>JSON</button></div>
-      {mode==='json'?<textarea className="json-editor" aria-label="JSON заявки" spellCheck="false" value={text} onChange={e=>updateJson(e.target.value)}/>:<><p>По умолчанию используется стадия NEW. Время создания и обновления заполняется системой.</p>{parsed.errors.length>0&&parsed.value!==undefined&&JSON.stringify(normalizeForm(value))!==JSON.stringify(parsed.value)?<p>Исправьте JSON для синхронизации формы. Последняя корректная модель не заменяется некорректными данными.</p>:parsed.value===undefined?<p>JSON не разобран. Исправьте его во вкладке JSON.</p>:<RequestFields value={value} onChange={updateForm} contacts={contacts} files={files}/>}</>}
+  return <div className="overlay" onClick={onClose}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Добавить заявку" onClick={e=>e.stopPropagation()}><form noValidate onSubmit={submit}><div className="panel-title"><div><h2>Добавить заявку</h2><p>Форма и JSON — два представления одной заявки. Отправка создаёт отдельный запуск.</p></div><button autoFocus type="button" className="icon-button" aria-label="Закрыть" onClick={onClose}>×</button></div><div className="detail-content"><div className="request-mode" role="group" aria-label="Способ ввода"><button type="button" className={mode==='data'?'chip chosen':'chip'} onClick={()=>{if(!parsed.errors.length)setValue(parsed.value);setMode('data');}}>Данные</button><button type="button" className={mode==='json'?'chip chosen':'chip'} onClick={()=>setMode('json')}>JSON</button></div>
+      {mode==='json'?<textarea className="json-editor" aria-label="JSON заявки" spellCheck="false" value={text} onChange={e=>updateJson(e.target.value)}/>:<><p>По умолчанию используется стадия NEW. Время создания и обновления заполняется системой.</p>{parsed.errors.length>0&&parsed.value!==undefined&&JSON.stringify(normalizeForm(value))!==JSON.stringify(parsed.value)?<p>Исправьте JSON для синхронизации формы. Последняя корректная модель не заменяется некорректными данными.</p>:parsed.value===undefined?<p>JSON не разобран. Исправьте его во вкладке JSON.</p>:<RequestFields value={value} onChange={updateForm} contacts={contacts} files={files} referenceData={referenceData||defaultReferences}/>}</>}
+      {referenceError&&<p role="alert" className="form-error">Не удалось загрузить справочники: {referenceError}</p>}
       <div className={parsed.errors.length?'validation-errors':'validation-ok'} role="status" aria-live="polite">{parsed.errors.length?<><strong>Заявка пока не готова к отправке</strong><ul>{parsed.errors.map((error,i)=><li key={i}>{error}</li>)}</ul></>:<span>✓ Формат заявки корректен. Данные и JSON синхронизированы.</span>}</div>
     </div><div className="modal-actions"><button type="button" className="button" onClick={onClose}>Отмена</button><button disabled={parsed.errors.length>0} className="button primary" type="submit">Создать и запустить →</button></div></form></section></div>;
 }

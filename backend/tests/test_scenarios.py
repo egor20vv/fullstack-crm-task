@@ -175,6 +175,94 @@ async def test_safe_merge_during_review_and_resolved_history():
     ).outcome == Outcome.REVIEW_REQUIRED
 
 
+async def test_manual_choices_reject_unlisted_names_and_mismatched_json_types():
+    service, store = await seeded()
+    store.deals[1001].custom_fields["flag"] = {"enabled": False}
+    pending = await service.process(request("review-flag", "G6", flag={"enabled": 0}))
+    assert pending.review_id is not None
+    current = await service.comparison(pending.review_id)
+    assert len(current["conflicts"]["custom_fields.flag"]) == 3
+    choices = {"custom_fields.grade": "G6", "custom_fields.flag": {"enabled": 0}}
+    for invalid in (
+        {**choices, "student_name": "Different Student"},
+        {**choices, "custom_fields.flag": {"enabled": True}},
+    ):
+        with pytest.raises(ValueError):
+            await service.resolve(
+                pending.review_id,
+                "invalid",
+                "merge",
+                current["versions"],
+                1001,
+                invalid,
+            )
+    await service.resolve(
+        pending.review_id, "valid", "merge", current["versions"], 1001, choices
+    )
+    assert type(store.deals[1001].custom_fields["flag"]["enabled"]) is int
+
+
+async def test_pending_enrollment_cannot_bridge_two_sales_regions():
+    service, store = await seeded()
+    enrollment = await service.process(request("enrollment-pending", "G6", category=3))
+    assert enrollment.outcome == Outcome.REVIEW_REQUIRED
+    mena = await service.process(request("mena-pending", "G5", category=2))
+    assert mena.outcome == Outcome.REVIEW_REQUIRED
+    assert mena.incoming_id is not None
+    assert store.deals[1001].merged_into_id is None
+    assert store.deals[mena.incoming_id].merged_into_id is None
+
+
+async def test_manual_primary_and_clear_and_overlapping_review_resolution():
+    service, store = await seeded()
+    pending = await service.process(request("pending-group", "G6"))
+    later = await service.process(request("later-group"))
+    assert pending.review_id is not None and later.review_id is not None
+    current = await service.comparison(later.review_id)
+    assert current["allowed_primary_ids"] == [1001]
+    assert None in current["conflicts"]["custom_fields.grade"]
+    with pytest.raises(ValueError):
+        await service.resolve(
+            later.review_id,
+            "invalid-primary",
+            "merge",
+            current["versions"],
+            later.incoming_id,
+            {"custom_fields.grade": None},
+        )
+    await service.resolve(
+        later.review_id,
+        "clear-grade",
+        "merge",
+        current["versions"],
+        None,
+        {"custom_fields.grade": None},
+    )
+    assert store.deals[1001].custom_fields["grade"] is None
+    closed = await service.comparison(pending.review_id)
+    assert closed["status"] == "RESOLVED"
+    assert closed["resolution"]["action"] == "already_merged"
+    assert store.reviews[pending.review_id].status == "RESOLVED"
+
+
+async def test_manual_primary_choice_only_for_equal_business_rank():
+    service, store = await seeded()
+    store.deals[1015].stage_id = store.deals[1014].stage_id
+    store.deals[1015].created_at = store.deals[1014].created_at
+    result = await service.process(MOCK["requests"][13]["body"])
+    assert result.review_id is not None
+    comparison = await service.comparison(result.review_id)
+    assert set(comparison["allowed_primary_ids"]) == {1014, 1015}
+    with pytest.raises(ValueError):
+        await service.resolve(
+            result.review_id, "no-primary", "merge", comparison["versions"]
+        )
+    resolution = await service.resolve(
+        result.review_id, "choose", "merge", comparison["versions"], 1015
+    )
+    assert resolution["primary_id"] == 1015
+
+
 async def test_missing_grade_does_not_resolve_old_candidate_conflict():
     service, _ = await seeded()
     assert (

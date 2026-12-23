@@ -11,4 +11,5 @@ test('Ручные решения меняют только отображаем
     assert.equal(displayStatus(JSON.parse(JSON.stringify(result))),expected);
   }
   assert.equal(displayStatus({outcome:'merged'}),'merged');
+  assert.equal(displayStatus({...pending,reviewStatus:'RESOLVED',resolution:{action:'already_merged'}}),'resolved');
 });

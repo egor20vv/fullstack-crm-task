@@ -3,7 +3,7 @@
 import json
 from copy import deepcopy
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from itertools import combinations
 from typing import Any, Protocol
 from uuid import UUID, uuid4
@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError
 
 from kernel.domain import IUnitOfWork
-from modules.crm.application.input import ApplicationInput, DealInput, InitialState
+from modules.crm.application.input import ApplicationInput, DealFields, InitialState
 from modules.crm.application.store import (
     CrmStore,
     ProcessingResult,
@@ -20,8 +20,8 @@ from modules.crm.application.store import (
     StoredRequest,
 )
 from modules.crm.domain.deal import Deal, DealContact, ScopedId
-from modules.crm.domain.decision import Outcome, active, decide
-from modules.crm.domain.merge import conflicts, merge_into
+from modules.crm.domain.decision import Outcome, decide, primary_options
+from modules.crm.domain.merge import manual_conflict_options, merge_into
 from modules.crm.domain.names import NameMatch, compare_names, student_name
 
 
@@ -66,7 +66,7 @@ class CrmService:
                     )
                 )
 
-    async def _materialize(self, payload: DealInput, uid: ScopedId) -> Deal:
+    async def _materialize(self, payload: DealFields, uid: ScopedId) -> Deal:
         links = []
         for link in payload.contacts:
             if link.contact.id is None:
@@ -281,6 +281,34 @@ class CrmService:
             return primary
         return deal
 
+    async def deal_details(self, deal_id: int) -> dict[str, Any]:
+        """Read the original and current deal with linked metadata and historical records."""
+        deal = await self.store.get_deal(deal_id)
+        if deal is None:
+            raise ValueError("Deal not found")
+        current = await self._current(deal_id)
+        historical = await self.store.historical_deals(current.uid.value)
+        group = [deal, current, *historical]
+        contact_ids = {link.contact_id for item in group for link in item.contacts}
+        file_ids = {ref.file_id for item in group for ref in item.files}
+        contacts = {
+            key: value.model_dump(mode="json")
+            for key in sorted(contact_ids)
+            if (value := await self.store.get_contact(key)) is not None
+        }
+        files = {
+            key: document.model_dump(mode="json")
+            for key in sorted(file_ids)
+            if (document := await self.store.get_file(key)) is not None
+        }
+        return {
+            "deal": deal.model_dump(mode="json"),
+            "current": current.model_dump(mode="json"),
+            "historical": self._snapshot(historical),
+            "contacts": contacts,
+            "files": files,
+        }
+
     async def _comparison(
         self, case: ReviewCase
     ) -> tuple[list[Deal], dict[str, list[Any]]]:
@@ -297,7 +325,7 @@ class CrmService:
 
     @staticmethod
     def _manual_conflicts(group: list[Deal]) -> dict[str, list[Any]]:
-        blocked = conflicts(group)
+        blocked = manual_conflict_options(group)
         names = [
             student_name(deal.custom_fields, deal.title, deal.comments)
             for deal in group
@@ -324,36 +352,73 @@ class CrmService:
         self, review_id: UUID, participant_ids: list[int] | None = None
     ) -> dict[str, Any]:
         """Return current roots, values and versions for manual review."""
+        for attempt in range(3):
+            try:
+                async with self.uow:
+                    return await self._comparison_response(review_id, participant_ids)
+            except DBAPIError as error:
+                if (
+                    getattr(error.orig, "sqlstate", None) not in ("40001", "40P01")
+                    or attempt == 2
+                ):
+                    raise
+        raise RuntimeError("Comparison retry limit exceeded")
+
+    async def _close_merged_review(
+        self, case: ReviewCase, group: list[Deal]
+    ) -> dict[str, Any]:
+        snapshot = self._snapshot(group)
+        case.status = "RESOLVED"
+        case.resolution = {
+            "operation_id": str(uuid4()),
+            "action": "already_merged",
+            "primary_id": group[0].uid.value,
+            "before": snapshot,
+            "after": snapshot,
+        }
+        await self.store.save_review(case)
+        await self.store.audit("review", case.resolution)
+        return case.resolution
+
+    async def _comparison_response(
+        self, review_id: UUID, participant_ids: list[int] | None
+    ) -> dict[str, Any]:
         case = await self.store.get_review(review_id)
         if case is None:
             raise ValueError("Review not found")
         group, blocked = await self._comparison(case)
+        if case.resolution is None and len(group) == 1:
+            await self._close_merged_review(case, group)
         incoming_id = (await self._current(case.incoming_id)).uid.value
         selected = group
-        if participant_ids is not None:
+        if participant_ids is not None and case.status != "RESOLVED":
             selected = [deal for deal in group if deal.uid.value in participant_ids]
             if {deal.uid.value for deal in selected} != set(participant_ids):
                 raise ValueError("Invalid participants")
             blocked = self._manual_conflicts(selected)
         stages = await self.store.stage_catalog()
-        eligible = [deal for deal in selected if active(deal, stages)]
-        if any(deal.category_id == 3 for deal in eligible):
-            eligible = [deal for deal in eligible if deal.category_id == 3]
+        eligible = (
+            primary_options(selected, case.incoming_id, stages)
+            if len(selected) > 1 and case.status != "RESOLVED"
+            else []
+        )
+        if len(eligible) == 1:
+            primary = eligible[0]
+            primary_reason = (
+                "Active Enrollment has priority"
+                if primary.category_id == 3
+                else "Existing active sales process has priority"
+                if primary.uid.value != case.incoming_id
+                else "Only eligible active deal"
+            )
         else:
-            eligible = [
-                deal
-                for deal in eligible
-                if all(
-                    other.category_id not in (1, 2)
-                    or other.category_id == deal.category_id
-                    for other in selected
-                )
-            ]
+            primary_reason = None
         return {
             "review_id": str(case.id),
             "status": case.status,
             "incoming_id": incoming_id,
             "allowed_primary_ids": [deal.uid.value for deal in eligible],
+            "primary_reason": primary_reason,
             "deals": self._snapshot(group),
             "versions": {deal.uid.value: deal.version for deal in group},
             "conflicts": blocked,
@@ -410,6 +475,8 @@ class CrmService:
             if versions != {deal.uid.value: deal.version for deal in group}:
                 raise StaleComparison("Comparison is outdated")
             await self.store.lock_deals([deal.uid.value for deal in group])
+            if len(group) == 1:
+                return await self._close_merged_review(case, group)
             before = self._snapshot(group)
             changed = group
             if action == "distinct":
@@ -426,13 +493,8 @@ class CrmService:
                     for deal in group
                     if participant_ids is None or deal.uid.value in participant_ids
                 ]
-                primary = next(
-                    (deal for deal in selected if deal.uid.value == primary_id), None
-                )
                 if (
-                    primary is None
-                    or not active(primary, stages)
-                    or len(selected) < 2
+                    len(selected) < 2
                     or (await self._current(case.incoming_id)).uid
                     not in [deal.uid for deal in selected]
                     or (
@@ -442,38 +504,35 @@ class CrmService:
                     )
                 ):
                     raise ValueError("Invalid primary or participants")
-                if (
-                    any(
-                        deal.category_id == 3 and active(deal, stages)
-                        for deal in selected
-                    )
-                    and primary.category_id != 3
-                ):
-                    raise ValueError("Active Enrollment has priority")
-                if primary.category_id != 3 and any(
-                    deal.category_id in (1, 2)
-                    and deal.category_id != primary.category_id
-                    for deal in selected
-                ):
-                    raise ValueError("Independent sales pipelines")
+                eligible = primary_options(selected, case.incoming_id, stages)
+                if primary_id is None and len(eligible) == 1:
+                    primary_id = eligible[0].uid.value
+                primary = next(
+                    (deal for deal in eligible if deal.uid.value == primary_id), None
+                )
+                if primary is None:
+                    raise ValueError("Invalid primary for the selected group")
                 if await self.store.any_distinct([deal.uid.value for deal in selected]):
                     raise ValueError("Previously distinguished deals")
                 values = dict(choices or {})
                 blocked = self._manual_conflicts(selected)
+                if set(values) - set(blocked):
+                    raise ValueError("Unknown conflict choice")
                 if "financial" in values and isinstance(values["financial"], dict):
                     pair = dict(values["financial"])
                     if pair.get("opportunity") is not None:
-                        pair["opportunity"] = Decimal(str(pair["opportunity"]))
+                        try:
+                            amount = Decimal(str(pair["opportunity"]))
+                        except (InvalidOperation, ValueError) as error:
+                            raise ValueError("Invalid financial choice") from error
+                        if not amount.is_finite():
+                            raise ValueError("Invalid financial choice")
+                        pair["opportunity"] = amount
                     values["financial"] = pair
                 if "student_name" in blocked and (
                     values.get("student_name") not in blocked["student_name"]
                 ):
                     raise ValueError("Select the student name")
-                values = {
-                    key: value
-                    for key, value in values.items()
-                    if key == "student_name" or key in conflicts(selected)
-                }
                 changed = await self._merge(
                     primary,
                     [deal for deal in selected if deal.uid != primary.uid],
@@ -490,6 +549,10 @@ class CrmService:
                 "before": before,
                 "after": self._snapshot(changed),
             }
+            if action == "merge":
+                case.resolution["choices"] = json.loads(
+                    json.dumps(choices or {}, default=str)
+                )
             await self.store.save_review(case)
             await self.store.audit("review", case.resolution)
             return case.resolution

@@ -26,6 +26,7 @@ test('Селекты передают точные серверные значе
   const conflicts={'custom_fields.grade':['G5','G6'],financial:[{opportunity:1500,currency_id:'USD'},{opportunity:0,currency_id:'AED'}],'custom_fields.flag':[true,false]};
   assert.deepEqual(makeChoices(conflicts,{'custom_fields.grade':'1',financial:'1','custom_fields.flag':'1'}),{'custom_fields.grade':'G6',financial:{opportunity:0,currency_id:'AED'},'custom_fields.flag':false});
   assert.throws(()=>makeChoices(conflicts,{}),/Выберите/);
+  assert.deepEqual(makeChoices({'custom_fields.grade':['G5',null],financial:[{opportunity:null,currency_id:null}]},{'custom_fields.grade':'1',financial:'0'}),{'custom_fields.grade':null,financial:{opportunity:null,currency_id:null}});
 });
 
 test('Сводка и продолжительность получаются непосредственно из истории сервера',()=>{

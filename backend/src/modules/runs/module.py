@@ -2,6 +2,7 @@
 
 from kernel.application import IModule, IModuleContext
 from modules.runs.application.execution import (
+    ExecuteRunHandler,
     GetRunItemsHandler,
     ListRunsHandler,
     StartRunHandler,
@@ -21,7 +22,11 @@ class RunsModule(IModule):
         """Register run use cases and infrastructure."""
         ctx.add_provider(RunsProvider())
         ctx.add_handlers(
-            GetRunHandler, StartRunHandler, GetRunItemsHandler, ListRunsHandler
+            GetRunHandler,
+            StartRunHandler,
+            ExecuteRunHandler,
+            GetRunItemsHandler,
+            ListRunsHandler,
         )
         ctx.add_router(router)
 

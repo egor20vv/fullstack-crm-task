@@ -25,9 +25,26 @@ def empty(value: Any) -> bool:
 def _distinct(values: list[Any]) -> list[Any]:
     result: list[Any] = []
     for value in values:
-        if not any(type(value) is type(other) and value == other for other in result):
+        if not any(same_value(value, other) for other in result):
             result.append(value)
     return result
+
+
+def same_value(left: Any, right: Any) -> bool:
+    """Compare JSON values without treating booleans as numbers."""
+    if type(left) in (int, float) and type(right) in (int, float):
+        return bool(left == right)
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            same_value(value, right[key]) for key, value in left.items()
+        )
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            same_value(a, b) for a, b in zip(left, right, strict=True)
+        )
+    return bool(left == right)
 
 
 def financial_value(deal: Deal) -> dict[str, Any]:
@@ -74,16 +91,33 @@ def conflicts(deals: list[Deal]) -> dict[str, list[Any]]:
     return found
 
 
+def manual_conflict_options(deals: list[Deal]) -> dict[str, list[Any]]:
+    """Permit explicit clearing of optional conflicting data."""
+    options = conflicts(deals)
+    for key, values in options.items():
+        clear = (
+            {"opportunity": None, "currency_id": None} if key == "financial" else None
+        )
+        if not any(same_value(clear, value) for value in values):
+            values.append(clear)
+    return options
+
+
 def merge_into(
     primary: Deal, others: list[Deal], choices: dict[str, Any] | None = None
 ) -> Deal:
     """Build a new current primary from confirmed participants, without modifying inputs."""
-    choices = choices or {}
+    choices = dict(choices or {})
     group = [primary, *others]
-    required = conflicts(group)
+    required = manual_conflict_options(group)
     for key, values in required.items():
-        if key not in choices or not any(choices[key] == option for option in values):
+        if key not in choices or not any(
+            same_value(choices[key], option) for option in values
+        ):
             raise ValueError(f"A valid choice is required for {key}")
+        choices[key] = next(
+            option for option in values if same_value(choices[key], option)
+        )
     if set(choices) - set(required):
         raise ValueError("Unknown conflict choice")
     result = primary.model_copy(deep=True)

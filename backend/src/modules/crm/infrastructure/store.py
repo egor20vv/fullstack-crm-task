@@ -41,7 +41,6 @@ from modules.crm.infrastructure.tables import (
     entity_counters,
     files,
     review_cases,
-    stages,
 )
 from modules.runs.infrastructure.tables import audit_events, requests, run_items, runs
 
@@ -54,10 +53,7 @@ class SqlCrmStore(CrmStore):
 
     async def stage_catalog(self) -> StageCatalog:
         """Fetch current stage definitions."""
-        return {
-            row.id: (row.semantics, row.priority)
-            for row in await self.session.execute(select(stages))
-        }
+        return await self.deals.stage_catalog()
 
     async def allocate(self, entity: str) -> ScopedId:
         """Reserve an identifier in this run."""
@@ -173,6 +169,53 @@ class SqlCrmStore(CrmStore):
                 )
             )
         ).scalar_one_or_none() is not None
+
+    async def get_file(self, file_id: int) -> FileInput | None:
+        """Return scoped metadata for the referenced file."""
+        row = (
+            (
+                await self.session.execute(
+                    select(files).where(
+                        files.c.run_id == self.run_id, files.c.id == file_id
+                    )
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        return FileInput.model_validate(
+            {key: value for key, value in row.items() if key != "run_id"}
+        )
+
+    async def historical_deals(self, deal_id: int) -> list[Deal]:
+        """Find historical relations of the current primary and its absorbed records."""
+        members = select(deals.c.id).where(
+            deals.c.run_id == self.run_id,
+            or_(deals.c.id == deal_id, deals.c.merged_into_id == deal_id),
+        )
+        links = await self.session.execute(
+            select(deal_relations.c.left_deal_id, deal_relations.c.right_deal_id).where(
+                deal_relations.c.run_id == self.run_id,
+                deal_relations.c.kind == "historical",
+                or_(
+                    deal_relations.c.left_deal_id.in_(members),
+                    deal_relations.c.right_deal_id.in_(members),
+                ),
+            )
+        )
+        related = {
+            value for row in links for value in (row.left_deal_id, row.right_deal_id)
+        }
+        excluded: set[int] = set(
+            (
+                await self.session.execute(members.where(deals.c.id.in_(related)))
+            ).scalars()
+        )
+        return list(
+            (await self.deals.get_many(self.run_id, related - excluded)).values()
+        )
 
     async def candidates(self, incoming: Deal) -> list[Candidate]:
         """Find candidate deals and their matching evidence."""

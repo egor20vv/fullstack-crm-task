@@ -31,6 +31,15 @@ test('Контракт сервера допускает отсутствующ�
   body.contacts[0].contact={id:101,first_name:'Anna'};
   assert(validate(body).some(error=>error.includes('только id')));
 });
+test('Справочники, календарь и денежная точность согласованы с API',()=>{
+  const body=structuredClone(mock.requests[0].body);
+  body.currency_id='CAD';assert(validate(body).length>0);
+  body.currency_id='USD';body.created_at='2026-02-30T12:00:00Z';assert(validate(body).length>0);
+  body.created_at='2026-02-28T12:00:00Z';body.opportunity=0.123;assert(validate(body).length>0);
+  body.opportunity=0.29;body.stage_id='FOLLOW_UP';
+  assert(validate(body).length>0);
+  assert.deepEqual(validateRequest(body,load('deal.schema.json'),load('contact.schema.json'),{stages:['FOLLOW_UP'],currencies:['USD']}),[]);
+});
 test('Форма преобразует списки ID без потери null, false и неизвестных полей',()=>{
   const draft={request_id:'x',custom_fields:{birth_certificates:'503, 504',grade:null,extra:false},opportunity:0};
   const result=normalizeForm(draft);

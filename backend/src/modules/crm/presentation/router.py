@@ -9,20 +9,37 @@ from pydantic import BaseModel, Field, PositiveInt
 
 from common.http.router import create_router
 from kernel.application import IMediator
-from modules.crm.application.queries import GetDeal
+from modules.crm.application.queries import GetDeal, GetReferenceData, ReferenceData
 from modules.crm.application.service import CrmServiceFactory, StaleComparison
 from modules.crm.domain.deal import Deal
 
 
-router = create_router(prefix="/runs/{run_id}", tags=["crm"])
+router = create_router(tags=["crm"])
 
 
-@router.get("/deals/{deal_id}")
+@router.get("/crm/reference-data")
+async def reference_data(mediator: FromDishka[IMediator]) -> ReferenceData:
+    """Return the supported stages and currencies."""
+    return await mediator.send(GetReferenceData())
+
+
+@router.get("/runs/{run_id}/deals/{deal_id}")
 async def get_deal(
     run_id: UUID, deal_id: PositiveInt, mediator: FromDishka[IMediator]
 ) -> Deal:
     """Get a deal by its original numeric ID within the given run."""
     return await mediator.send(GetDeal(run_id=run_id, deal_id=deal_id))
+
+
+@router.get("/runs/{run_id}/deals/{deal_id}/details")
+async def deal_details(
+    run_id: UUID, deal_id: PositiveInt, factory: FromDishka[CrmServiceFactory]
+) -> dict[str, Any]:
+    """Read original and current deal data with related contact and file metadata."""
+    try:
+        return await factory(run_id).deal_details(deal_id)
+    except ValueError as error:
+        raise HTTPException(404, detail=str(error)) from error
 
 
 class ResolutionInput(BaseModel):
@@ -34,7 +51,7 @@ class ResolutionInput(BaseModel):
     participant_ids: list[int] | None = None
 
 
-@router.get("/reviews/{review_id}/comparison")
+@router.get("/runs/{run_id}/reviews/{review_id}/comparison")
 async def get_comparison(
     run_id: UUID,
     review_id: UUID,
@@ -50,7 +67,7 @@ async def get_comparison(
         ) from error
 
 
-@router.post("/reviews/{review_id}/resolve")
+@router.post("/runs/{run_id}/reviews/{review_id}/resolve")
 async def resolve_review(
     run_id: UUID,
     review_id: UUID,

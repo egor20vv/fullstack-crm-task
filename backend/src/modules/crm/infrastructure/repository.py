@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from modules.crm.domain.contacts import FileRef, PaymentRef
 from modules.crm.domain.deal import Deal, DealContact, ScopedId
+from modules.crm.domain.decision import StageCatalog
 from modules.crm.domain.repository import IDealRepository
 from modules.crm.infrastructure.tables import (
     deal_contacts,
@@ -17,6 +18,7 @@ from modules.crm.infrastructure.tables import (
     deal_payment_refs,
     deals,
     entity_counters,
+    stages,
 )
 
 
@@ -25,6 +27,13 @@ class SqlDealRepository(IDealRepository):
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def stage_catalog(self) -> StageCatalog:
+        """Fetch current stage definitions."""
+        return {
+            row.id: (row.semantics, row.priority)
+            for row in await self._session.execute(select(stages))
+        }
 
     async def get_by_id(self, uid: ScopedId) -> Deal | None:
         """Load a deal and its contact links in the same scope."""

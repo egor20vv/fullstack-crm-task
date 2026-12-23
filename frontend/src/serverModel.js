@@ -38,6 +38,7 @@ function reasonText(reason = '') {
     'Field conflict': 'Конфликт значений полей',
     'Primary deal is ambiguous': 'Неоднозначный выбор основной сделки',
     'Previously distinguished deals': 'Сделки раньше были признаны разными',
+    'Independent sales pipelines require active Enrollment': 'Региональные продажи могут объединяться только с активной Enrollment',
     'Request ID already used with a different body': 'ID запроса уже использован для другого тела',
     'Database transaction failed': 'Транзакция базы данных завершилась ошибкой',
   };

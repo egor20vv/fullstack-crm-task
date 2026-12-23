@@ -1,8 +1,9 @@
 """Import the original request format into the CRM domain."""
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, Self, get_args
 
 from pydantic import (
     AwareDatetime,
@@ -29,7 +30,8 @@ PAYMENT_FIELDS: dict[str, Literal["enrollment", "tuition"]] = {
     "payment_enrollment_id": "enrollment",
     "payment_tuition_id": "tuition",
 }
-CURRENCIES = {"USD", "EUR", "GBP", "AED", "SAR"}
+CurrencyCode = Literal["USD", "EUR", "GBP", "AED", "SAR"]
+CURRENCIES: set[str] = set(get_args(CurrencyCode))
 
 
 class InputModel(BaseModel):
@@ -57,8 +59,23 @@ class InputModel(BaseModel):
             if key in data and data[key] is None:
                 raise ValueError(f"{key} cannot be null")
         for key in ("created_at", "updated_at"):
-            if key in data and not isinstance(data[key], (str, datetime)):
-                raise ValueError(f"{key} must be an ISO timestamp")
+            if key in data and not isinstance(data[key], datetime):
+                value = data[key]
+                if not isinstance(value, str) or not re.fullmatch(
+                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})",
+                    value,
+                ):
+                    raise ValueError(f"{key} must be an ISO timestamp")
+        birthday = data.get("birthdate")
+        if (
+            birthday is not None
+            and not isinstance(birthday, date)
+            and (
+                not isinstance(birthday, str)
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", birthday)
+            )
+        ):
+            raise ValueError("birthdate must be an ISO date")
         return data
 
 
@@ -138,8 +155,7 @@ class ContactLinkInput(InputModel):
         return self
 
 
-class DealInput(InputModel):
-    id: PositiveInt | None = None
+class DealFields(InputModel):
     title: str = Field(min_length=1)
     category_id: Literal[1, 2, 3, 4, 5]
     stage_id: str = Field(min_length=1)
@@ -152,18 +168,10 @@ class DealInput(InputModel):
     opportunity: Decimal | None = Field(
         default=None, ge=0, allow_inf_nan=False, max_digits=14, decimal_places=2
     )
-    currency_id: str | None = None
+    currency_id: CurrencyCode | None = None
     closed: bool = False
     contacts: list[ContactLinkInput] = Field(min_length=1)
     custom_fields: dict[str, Any]
-
-    @field_validator("currency_id")
-    @classmethod
-    def validate_currency(cls, value: str | None) -> str | None:
-        """Validate the initial currency reference data."""
-        if value is not None and value not in CURRENCIES:
-            raise ValueError("Unsupported currency code")
-        return value
 
     @field_validator("custom_fields")
     @classmethod
@@ -206,7 +214,7 @@ class DealInput(InputModel):
         return fields
 
     @model_validator(mode="after")
-    def validate_links(self) -> "DealInput":
+    def validate_links(self) -> Self:
         """Require exactly one primary contact and unique ID references."""
         if sum(link.is_primary for link in self.contacts) != 1:
             raise ValueError("Exactly one primary contact is required")
@@ -266,13 +274,17 @@ class DealInput(InputModel):
         )
 
 
-class ApplicationInput(DealInput):
+class DealInput(DealFields):
+    id: PositiveInt | None = None
+
+
+class ApplicationInput(DealFields):
     request_id: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_request(self) -> "ApplicationInput":
         """Incoming deals never carry an existing deal ID."""
-        if "id" in self.model_fields_set or not self.request_id.strip():
+        if not self.request_id.strip():
             raise ValueError("Invalid request identity")
         return self
 

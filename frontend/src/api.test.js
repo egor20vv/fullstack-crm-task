@@ -15,6 +15,15 @@ test('Доставки загружаются по курсору до конц�
   assert.equal(called[1],`/api/runs/run/items?limit=${pageSize}&after_ordinal=${pageSize-1}`);
 });
 
+test('Запуск возвращает ID для опроса прогресса, данные сделки читаются по ID запуска',async context=>{
+  const called=[];
+  context.mock.method(globalThis,'fetch',async (url,options)=>{called.push({url,options});return jsonResponse({uid:'run',status:'QUEUED'});});
+  assert.equal((await api.startRun({})).status,'QUEUED');
+  await api.getRun('run');
+  await api.dealDetails('run',1001);
+  assert.deepEqual(called.map(item=>item.url),['/api/runs?wait=false','/api/runs/run','/api/runs/run/deals/1001/details']);
+});
+
 test('Выбранные участники и версии передаются на сервер, конфликт 409 не скрывается', async context=>{
   const called=[];
   context.mock.method(globalThis,'fetch',async (url,options)=>{

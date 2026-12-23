@@ -18,14 +18,16 @@ async function request(path, options = {}) {
     throw new ApiError(response.status, 'API недоступен или вернул неожиданный ответ.');
   }
   const value = await response.json();
-  if (!response.ok) throw new ApiError(response.status, value.detail || value.message);
+  if (!response.ok) throw new ApiError(response.status, value.detail || value.cause || value.message);
   return value;
 }
 
 export const api = {
+  referenceData: () => request('/crm/reference-data'),
   listRuns: (before = null) => request(`/runs?limit=${PAGE_SIZE}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
   getRun: id => request(`/runs/${id}`),
-  startRun: payload => request('/runs', { method: 'POST', body: JSON.stringify(payload) }),
+  startRun: payload => request('/runs?wait=false', { method: 'POST', body: JSON.stringify(payload) }),
+  dealDetails: (runId, dealId) => request(`/runs/${runId}/deals/${dealId}/details`),
   async listItems(runId) {
     const items = [];
     let after;

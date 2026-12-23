@@ -4,10 +4,15 @@ from abc import ABC, abstractmethod
 from uuid import UUID
 
 from modules.crm.domain.deal import Deal, ScopedId
+from modules.crm.domain.decision import StageCatalog
 
 
 class IDealRepository(ABC):
     """Read and persist deals within the current unit of work."""
+
+    @abstractmethod
+    async def stage_catalog(self) -> StageCatalog:
+        """Read the configured stage definitions."""
 
     @abstractmethod
     async def get_by_id(self, uid: ScopedId) -> Deal | None:

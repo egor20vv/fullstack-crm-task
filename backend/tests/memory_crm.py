@@ -72,6 +72,23 @@ class MemoryStore(CrmStore, IUnitOfWork):
     async def file_exists(self, file_id: int) -> bool:
         return file_id in self.files
 
+    async def get_file(self, file_id: int) -> FileInput | None:
+        return self.files.get(file_id)
+
+    async def historical_deals(self, deal_id: int) -> list[Deal]:
+        members = {
+            deal.uid.value
+            for deal in self.deals.values()
+            if deal.uid.value == deal_id or deal.merged_into_id == deal_id
+        }
+        related = {
+            value
+            for left, right, kind in self.relations
+            if kind == "historical" and (left in members or right in members)
+            for value in (left, right)
+        }
+        return [deepcopy(self.deals[value]) for value in sorted(related - members)]
+
     def _keys(self, deal: Deal) -> set[tuple[str, str]]:
         result = {("contact_id", str(link.contact_id)) for link in deal.contacts}
         result.update(

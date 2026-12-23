@@ -85,6 +85,14 @@ class CrmStore(ABC):
     @abstractmethod
     async def file_exists(self, file_id: int) -> bool:
         """Check that a scoped file exists."""
+
+    @abstractmethod
+    async def get_file(self, file_id: int) -> FileInput | None:
+        """Read file metadata without opening the document."""
+
+    @abstractmethod
+    async def historical_deals(self, deal_id: int) -> list[Deal]:
+        """Read deals related to the current group by historical links."""
         ...
 
     @abstractmethod
